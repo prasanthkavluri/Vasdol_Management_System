@@ -1,0 +1,81 @@
+# EduSphere ERP — production-shaped local stack
+# Frontend is built separately with `npm run build`; this compose file runs the
+# Django API (ASGI for WebSockets), MySQL and Redis, plus Celery worker + beat.
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: edusphere
+      MYSQL_USER: edusphere
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-edusphere-dev}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root-dev}
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD:-root-dev}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    command: daphne -b 0.0.0.0 -p 8000 edusphere.asgi:application
+    environment: &backend_env
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-change-me-in-production}
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
+      DJANGO_SECURE_SSL_REDIRECT: "False"
+      CORS_ALLOWED_ORIGINS: http://127.0.0.1:5173,http://localhost:5173
+      MYSQL_DATABASE: edusphere
+      MYSQL_USER: edusphere
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-edusphere-dev}
+      MYSQL_HOST: db
+      MYSQL_PORT: "3306"
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/1
+      CELERY_RESULT_BACKEND: redis://redis:6379/2
+      SEED_DEMO: ${SEED_DEMO:-1}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      FCM_CREDENTIALS_FILE: ${FCM_CREDENTIALS_FILE:-}
+      SMS_PROVIDER_API_KEY: ${SMS_PROVIDER_API_KEY:-}
+      MAPBOX_ACCESS_TOKEN: ${MAPBOX_ACCESS_TOKEN:-}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    entrypoint: ["celery", "-A", "edusphere", "worker", "-l", "info"]
+    environment: *backend_env
+    depends_on:
+      - api
+      - redis
+
+  beat:
+    build: ./backend
+    restart: unless-stopped
+    entrypoint: ["celery", "-A", "edusphere", "beat", "-l", "info"]
+    environment: *backend_env
+    depends_on:
+      - api
+      - redis
+
+volumes:
+  mysql_data:
+  redis_data:

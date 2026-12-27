@@ -1,0 +1,28 @@
+# Dependencies / build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local env & secrets
+.env
+.env.*
+!.env.example
+backend/.env
+*.pem
+*serviceAccount*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+backend/db.sqlite3
+backend/staticfiles/
+backend/media/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

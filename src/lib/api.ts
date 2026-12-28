@@ -86,12 +86,22 @@ export async function apiRequest<T = unknown>(
   opts: { auth?: boolean; retry?: boolean } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  const tokens = getTokens();
-  if (opts.auth !== false && tokens?.access) headers.Authorization = `Bearer ${tokens.access}`;
+  if (opts.auth !== false) {
+    let tokens = getTokens();
+    if (!tokens?.access && tokens?.refresh) {
+      const ok = await refreshTokens();
+      if (ok) tokens = getTokens();
+    }
+    if (!tokens?.access) {
+      throw new ApiError('Your session has expired. Sign in again.', 401);
+    }
+    headers.Authorization = `Bearer ${tokens.access}`;
+  }
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
+    console.error(`[API] Network error: ${method} ${path}`);
     throw new ApiError('Cannot reach the server. Check that the backend is running and try again.', 0);
   }
   if (res.status === 401 && opts.auth !== false && opts.retry !== false) {
@@ -110,30 +120,46 @@ export async function apiRequest<T = unknown>(
   if (!res.ok) {
     const data = payload as { detail?: string } | null;
     const fallback = res.status === 401 ? 'Incorrect email or password.' : `Request failed (${res.status}).`;
-    throw new ApiError(data?.detail || fallback, res.status);
+    const message = data?.detail || fallback;
+    console.error(`[API] ${method} ${path} failed (${res.status}): ${message}`);
+    throw new ApiError(message, res.status);
+  }
+  if (payload === null || typeof payload !== 'object') {
+    console.error(`[API] ${method} ${path} returned invalid JSON payload`);
+    throw new ApiError('Invalid response received from server.', res.status);
   }
   return payload as T;
 }
 
 export async function apiLogin(email: string, password: string): Promise<StoredTokens> {
   const data = await apiRequest<{ access: string; refresh: string }>('POST', '/auth/login/', { email, password }, { auth: false });
+  if (!data?.access || !data?.refresh) {
+    throw new ApiError('Invalid login response from server.', 500);
+  }
   setTokens({ access: data.access, refresh: data.refresh });
   return { access: data.access, refresh: data.refresh };
 }
 
 // Writes run one after another so a new record is always created before a later
 // update or delete for the same record is sent.
-let queue: Promise<void> = Promise.resolve();
+let queue: Promise<unknown> = Promise.resolve();
 
-export function syncWrite(method: string, path: string, body?: unknown, onError?: (message: string) => void) {
-  if (!getTokens()?.access) return;
-  queue = queue.then(async () => {
+export function syncWrite<T = unknown>(
+  method: string,
+  path: string,
+  body?: unknown,
+  onError?: (message: string) => void,
+): Promise<T> {
+  const run = queue.then(async () => {
     try {
-      await apiRequest(method, path, body);
+      return await apiRequest<T>(method, path, body);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not save the change to the database.';
       if (onError) onError(message);
       else if (errorHandler) errorHandler(message);
+      throw err;
     }
   });
+  queue = run.catch(() => undefined);
+  return run;
 }

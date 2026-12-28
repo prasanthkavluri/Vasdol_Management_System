@@ -582,3 +582,27 @@ def transport_summary(request):
             'expected': rows.filter(status='EXPECTED').count(),
         })
     return Response({'trips': out, 'generatedAt': timezone.now()})
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def health_check(request):
+    """Safe production health-check verifying API, MySQL connection, and auth status."""
+    from django.db import connection
+    db_ok = False
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+            row = cursor.fetchone()
+            db_ok = row is not None and row[0] == 1
+    except Exception:
+        db_ok = False
+
+    payload = {
+        'status': 'ok' if db_ok else 'degraded',
+        'api': 'ok',
+        'database': 'connected' if db_ok else 'error',
+        'authenticated': bool(request.user and request.user.is_authenticated),
+        'timestamp': timezone.now(),
+    }
+    return Response(payload, status=200 if db_ok else 503)

@@ -21,6 +21,7 @@ router.register('fees', views.FeeTransactionViewSet, basename='fees')
 router.register('audit-logs', views.AuditLogViewSet, basename='audit-logs')
 
 urlpatterns = [
+    path('health/', views.health_check, name='health'),
     path('auth/login/', views.LoginView.as_view(), name='login'),
     path('auth/refresh/', views.RefreshView.as_view(), name='refresh'),
     path('auth/me/', views.me, name='me'),

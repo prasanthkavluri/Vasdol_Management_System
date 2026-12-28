@@ -309,7 +309,6 @@ def apply_student_transport(s: Student, college: College, payload: dict):
     if bus is None and existing is None:
         return
     assignment = existing or StudentTransportAssignment(college=college, student=s)
-    assignment.record_key = f'{college.id}:{s.student_id}'
     assignment.bus = bus if bus is not None else existing.bus
     assignment.route = route if route is not None else (existing.route if existing else None)
     if 'stopIndex' in payload:
@@ -517,6 +516,10 @@ def _clean_str_list(value):
     if isinstance(value, list):
         return [str(x).strip() for x in value if str(x).strip()]
     return [x.strip() for x in str(value or '').split(',') if x.strip()]
+
+
+def p_str_list(value):
+    return _clean_str_list(value)
 
 
 def _teacher_pre(obj, payload, college, user, creating):
@@ -849,10 +852,19 @@ def collection_rows(college: College, user, name: str, only_key: str | None = No
     return rows
 
 
+# Modules that only school staff may read. Students, parents and drivers never see them.
+STAFF_ONLY = {
+    'leaveRequests', 'hrPayroll', 'drivers', 'transportExpenses', 'transportMaintenance', 'expenses',
+    'feeInvoices', 'admissions', 'recruitment', 'inventory', 'helpdesk', 'placements', 'hostel',
+}
+
+
 def _filter_rows_for_role(rows: list[dict], user, name: str) -> list[dict]:
     role = user.role
     if role in (Role.ADMIN, Role.PRINCIPAL, Role.ACCOUNTANT):
         return rows
+    if role in (Role.STUDENT, Role.PARENT, Role.DRIVER) and name in STAFF_ONLY:
+        return []
     if role == Role.TEACHER:
         classes = set(getattr(user, 'assigned_classes', None) or [])
         if name in CLASS_SCOPED:
@@ -873,6 +885,8 @@ def _filter_rows_for_role(rows: list[dict], user, name: str) -> list[dict]:
         own_class = student.class_name
         if name == 'marks':
             return [r for r in rows if r.get('studentId') == own_id]
+        if name == 'studentLeaves':
+            return [r for r in rows if r.get('childName') == own_name]
         if name == 'results':
             return [r for r in rows if r.get('studentName') == own_name]
         if name == 'announcements':
@@ -1098,6 +1112,7 @@ def bootstrap(user) -> dict:
         'generic': generic,
         'customColumns': generic.get(CUSTOM_COLUMNS, []),
         'settings': None,
+        'me': user_record(user),
         'meta': {'userId': user_record(user)['id'], 'role': role, 'tenantId': college.id},
     }
 
@@ -1149,5 +1164,6 @@ def _bootstrap_superadmin(user) -> dict:
         'generic': generic,
         'customColumns': [],
         'settings': None,
+        'me': user_record(user),
         'meta': {'userId': user_record(user)['id'], 'role': user.role, 'tenantId': 'platform'},
     }

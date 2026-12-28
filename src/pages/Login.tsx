@@ -23,20 +23,18 @@ export default function Login() {
     document.documentElement.classList.toggle('dark', settings.theme === 'dark');
   }, [settings.theme]);
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    setTimeout(() => {
-      const result = login(email, password);
-      setLoading(false);
-      if (!result.ok || !result.user) {
-        setError(result.error ?? 'Unable to sign in.');
-        return;
-      }
-      toast(`Welcome back, ${result.user.name.split(' ')[0]}`, 'success', 'Signed in to your workspace.');
-      navigate(PORTAL_HOME[result.user.role]);
-    }, 250);
+    const result = await login(email, password);
+    setLoading(false);
+    if (!result.ok || !result.user) {
+      setError(result.error ?? 'Unable to sign in.');
+      return;
+    }
+    toast(`Welcome back, ${result.user.name.split(' ')[0]}`, 'success', 'Signed in to your workspace.');
+    navigate(PORTAL_HOME[result.user.role]);
   };
 
   return (

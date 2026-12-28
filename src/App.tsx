@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { Logo } from './components/Logo';
 import { getPortalRole, PORTAL_HOME, useAuth } from './store/auth';
 import { useERP } from './store/erp';
 import Landing from './pages/Landing';
@@ -50,10 +52,25 @@ function PortalGate() {
   const { portal } = useParams();
   const location = useLocation();
   const user = useAuth((s) => s.user);
+  const hydrated = useAuth((s) => s.hydrated);
+  const hydrate = useAuth((s) => s.hydrate);
   const expected = getPortalRole(portal);
+  useEffect(() => {
+    // A saved session reloads its school data from the MySQL backend.
+    if (user && !hydrated) void hydrate();
+  }, [user, hydrated, hydrate]);
   if (!expected) return <Navigate to="/" replace />;
   if (!user) return <Navigate to={`/login?role=${portal}`} replace />;
   if (user.role !== expected) return <Navigate to={PORTAL_HOME[user.role]} replace />;
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-canvas px-6 text-center text-ink">
+        <Logo compact />
+        <div className="text-[13.5px] font-semibold">Loading your school data…</div>
+        <div className="text-[12px] text-muted">Reading records from the school database.</div>
+      </div>
+    );
+  }
   const prefix = `/app/${portal}`;
   const section = location.pathname.startsWith(prefix) ? location.pathname.slice(prefix.length).replace(/^\//, '').replace(/\/$/, '') : '';
   return (

@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
 import type {
   AppNotification, AppSettings, AuditEntry, BoardingStatus, Bus, BusRoute, Channel, School, CustomColumn, DeliveryState, FeeTransaction,
-  GenericRecord, PlanId, Role, RouteStop, ScanRecord, Student, Teacher, Toast, TransportAttendance, Trip,
+  GenericRecord, PlanId, Role, RouteStop, ScanRecord, Student, Teacher, Toast, TransportAttendance, Trip, User,
 } from '../types';
+import { buildGenericSeed } from '../data/seedGeneric';
+import { apiRequest, syncWrite } from '../lib/api';
 import {
   AUDIT_LOGS, BUSES, SCHOOLS, DEFAULT_SETTINGS, DEPARTMENTS, FEE_TRANSACTIONS, INITIAL_ATTENDANCE, INITIAL_GENERIC,
   INITIAL_NOTIFICATIONS, INITIAL_SCANS, PAST_TRIPS, PLANS, ROUTES, STUDENTS, TEACHERS, USERS,
@@ -77,6 +78,11 @@ interface ESSState {
   markNotificationRead: (id: string) => void;
   retryNotification: (id: string) => void;
   sendNotification: (n: Partial<AppNotification> & { title: string; message: string; recipientRole: Role | 'all'; tenantId: string }) => void;
+
+  /** Loads all data for the signed-in user from the MySQL backend. Returns the signed-in user record. */
+  hydrate: () => Promise<User | null>;
+  /** Clears in-memory data (used on sign out). */
+  resetLocal: () => void;
 
   verifySchool: (id: string, actor: string) => void;
   setSchoolStatus: (id: string, status: School['status'], actor: string, reason?: string) => void;
@@ -289,15 +295,90 @@ function absenceAlerts(state: CoreState, trip: Trip, att: TransportAttendance, s
   return out;
 }
 
-export const useERP = create<ESSState>()(
-  persist(
-    (set, get) => ({
+/** Shape of the data bundle returned by GET /api/app/bootstrap/ (Django + MySQL). */
+interface BootstrapPayload {
+  schools: School[]; users: User[]; students: Student[]; teachers: Teacher[]; departments: typeof DEPARTMENTS;
+  buses: Bus[]; routes: typeof ROUTES; trips: Trip[]; attendance: TransportAttendance[]; scans: ScanRecord[];
+  notifications: AppNotification[]; feeTransactions: FeeTransaction[]; auditLogs: AuditEntry[];
+  generic: Record<string, GenericRecord[]>; customColumns: CustomColumn[]; pastTrips: GenericRecord[];
+  me?: User;
+}
+
+const USER_SYNC_KEYS = ['name', 'email', 'title', 'phone', 'avatar', 'department', 'assignedClasses', 'childIds', 'studentId', 'busId'] as const;
+
+/** Saves new and changed user accounts (and parent-child, student and bus links) to MySQL. */
+function syncUsers(prevUsers: User[], nextUsers: User[]) {
+  const before = new Map(prevUsers.map((u) => [u.id, u]));
+  for (const user of nextUsers) {
+    const old = before.get(user.id);
+    if (!old) {
+      syncWrite('POST', '/app/users/', user);
+      continue;
+    }
+    const patch: Record<string, unknown> = {};
+    for (const key of USER_SYNC_KEYS) {
+      if (JSON.stringify(old[key] ?? null) !== JSON.stringify(user[key] ?? null)) patch[key] = user[key] ?? null;
+    }
+    if (user.password && user.password !== old.password) patch.password = user.password;
+    if (Object.keys(patch).length) syncWrite('PATCH', `/app/users/${encodeURIComponent(user.id)}/`, patch);
+  }
+}
+
+/** Saves notifications that a local action just created. */
+function persistNotifications(list: AppNotification[]) {
+  for (const n of list) syncWrite('POST', '/app/notifications/', n);
+}
+
+/** Saves the transport simulation state (trips, boarding rows, scans) of the current school to MySQL. */
+function persistTransport() {
+  const s = useERP.getState();
+  const { tenantId } = actorContext();
+  if (tenantId === 'platform') return;
+  for (const t of s.trips.filter((x) => x.tenantId === tenantId)) syncWrite('POST', '/app/records/_transport_trips/', t);
+  for (const a of s.attendance.filter((x) => x.tenantId === tenantId)) syncWrite('POST', '/app/records/_transport_attendance/', a);
+  for (const sc of s.scans.filter((x) => x.tenantId === tenantId)) syncWrite('POST', '/app/records/_transport_scans/', sc);
+}
+
+export const useERP = create<ESSState>()((set, get) => ({
       ...baseState(),
 
       toggleTheme: () => set((s) => ({ settings: { ...s.settings, theme: s.settings.theme === 'light' ? 'dark' : 'light' } })),
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       toast: (title, tone = 'success', description) => set((s) => ({ toasts: [...s.toasts.slice(-2), { id: nid('toast'), title, tone, description }] })),
       dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+
+      hydrate: async () => {
+        const data = await apiRequest<BootstrapPayload>('GET', '/app/bootstrap/');
+        const generic = { ...buildGenericSeed().generic, ...(data.generic ?? {}) } as Record<string, GenericRecord[]>;
+        set((s) => ({
+          schools: data.schools ?? [],
+          users: data.users ?? [],
+          students: data.students ?? [],
+          teachers: data.teachers ?? [],
+          departments: data.departments ?? [],
+          buses: data.buses ?? [],
+          routes: data.routes ?? [],
+          trips: data.trips ?? [],
+          attendance: data.attendance ?? [],
+          notifications: data.notifications ?? [],
+          feeTransactions: data.feeTransactions ?? [],
+          auditLogs: data.auditLogs ?? [],
+          scans: data.scans ?? [],
+          generic,
+          customColumns: data.customColumns ?? [],
+          pastTrips: data.pastTrips ?? [],
+          settings: s.settings,
+        }));
+        const me = data.me;
+        if (!me) return null;
+        return {
+          id: String(me.id ?? ''), role: me.role, name: String(me.name ?? ''), email: String(me.email ?? ''),
+          tenantId: String(me.tenantId ?? ''), title: String(me.title ?? ''),
+          avatar: me.avatar, phone: me.phone, studentId: me.studentId, childIds: me.childIds,
+          busId: me.busId, department: me.department, assignedClasses: me.assignedClasses,
+        } as User;
+      },
+      resetLocal: () => set({ ...baseState() }),
 
       addStudent: (data) => {
         const s = get();
@@ -354,9 +435,14 @@ export const useERP = create<ESSState>()(
           users: nextUsers,
           auditLogs: [audit(tenantId, actor, 'Admitted new student', `${student.name} (${student.id}) · ${student.className} · student and parent logins provisioned`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/students/', student);
+        syncUsers(s.users, nextUsers);
         return student;
       },
-      updateStudent: (id, patch) => set((s) => ({ students: s.students.map((st) => (st.id === id ? { ...st, ...patch } : st)) })),
+      updateStudent: (id, patch) => {
+        set((s) => ({ students: s.students.map((st) => (st.id === id ? { ...st, ...patch } : st)) }));
+        syncWrite('PATCH', `/app/students/${encodeURIComponent(id)}/`, patch);
+      },
 
       updateSchool: (id, patch) => {
         const s = get();
@@ -377,6 +463,7 @@ export const useERP = create<ESSState>()(
           schools: st.schools.map((c) => (c.id === id ? updated : c)),
           auditLogs: [audit(id, actor, 'Updated school profile', `${name} (${shortName}) · ${city}, ${state}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('PATCH', `/app/schools/${encodeURIComponent(id)}/`, { name, shortName, city, state, color: updated.color });
         return { ok: true, message: 'School profile saved.' };
       },
 
@@ -404,21 +491,29 @@ export const useERP = create<ESSState>()(
           users: [...st.users, newUser],
           auditLogs: [audit(tenantId, actor, `Created ${data.role} account`, `${name} · ${email} · ${title}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/users/', newUser);
         return { ok: true, message: `${name} can now sign in as ${title}.`, login: { email, password } };
       },
-      updateUserProfile: (userId, patch) => set((s) => {
-        const target = s.users.find((u) => u.id === userId);
-        if (!target) return {};
-        return {
-          users: s.users.map((u) => (u.id === userId ? { ...u, ...patch } : u)),
-          students: patch.avatar && target.studentId
-            ? s.students.map((x) => (x.id === target.studentId ? { ...x, photo: patch.avatar! } : x))
-            : s.students,
-          teachers: patch.avatar
-            ? s.teachers.map((t) => (t.tenantId === target.tenantId && t.email.toLowerCase() === target.email.toLowerCase() ? { ...t, photo: patch.avatar! } : t))
-            : s.teachers,
-        };
-      }),
+      updateUserProfile: (userId, patch) => {
+        set((s) => {
+          const target = s.users.find((u) => u.id === userId);
+          if (!target) return {};
+          return {
+            users: s.users.map((u) => (u.id === userId ? { ...u, ...patch } : u)),
+            students: patch.avatar && target.studentId
+              ? s.students.map((x) => (x.id === target.studentId ? { ...x, photo: patch.avatar! } : x))
+              : s.students,
+            teachers: patch.avatar
+              ? s.teachers.map((t) => (t.tenantId === target.tenantId && t.email.toLowerCase() === target.email.toLowerCase() ? { ...t, photo: patch.avatar! } : t))
+              : s.teachers,
+          };
+        });
+        const body: Record<string, unknown> = {};
+        if (patch.name !== undefined) body.name = patch.name;
+        if (patch.phone !== undefined) body.phone = patch.phone;
+        if (patch.avatar !== undefined) body.avatar = patch.avatar;
+        syncWrite('PATCH', `/app/users/${encodeURIComponent(userId)}/`, body);
+      },
 
       addTeacher: (data) => {
         const s = get();
@@ -455,6 +550,8 @@ export const useERP = create<ESSState>()(
           users: nextUsers,
           auditLogs: [audit(tenantId, actor, 'Added faculty member', `${teacher.name} · ${teacher.designation} · ${teacher.department} · login ${email}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/teachers/', teacher);
+        syncUsers(s.users, nextUsers);
         return { ok: true, teacher, loginEmail: email, loginPassword, accountCreated };
       },
       updateTeacher: (id, data) => {
@@ -486,6 +583,8 @@ export const useERP = create<ESSState>()(
           users: nextUsers,
           auditLogs: [audit(tenantId, actor, 'Updated faculty member', `${updated.name} · ${updated.designation} · ${updated.department} · classes ${updated.classes.join(', ') || 'none'}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('PATCH', `/app/teachers/${encodeURIComponent(id)}/`, updated);
+        syncUsers(s.users, nextUsers);
         return { ok: true, message: `${updated.name} updated. Classes: ${updated.classes.join(', ') || 'none'}. Login: ${email}.` };
       },
       addDepartment: (data) => {
@@ -508,11 +607,14 @@ export const useERP = create<ESSState>()(
           }
           hodLogin = { name: hodName, email, password };
         }
+        const deptRecord = { id: nid('dep'), tenantId, name: String(data.name ?? 'New Department'), code, hod: hodName || 'To be appointed', faculty: Number(data.faculty ?? 0), students: 0, placementRate: 0, avgCgpa: 0, attendance: 0, ...extras };
         set((st) => ({
-          departments: [{ id: nid('dep'), tenantId, name: String(data.name ?? 'New Department'), code, hod: hodName || 'To be appointed', faculty: Number(data.faculty ?? 0), students: 0, placementRate: 0, avgCgpa: 0, attendance: 0, ...extras }, ...st.departments],
+          departments: [deptRecord, ...st.departments],
           users: nextUsers,
           auditLogs: [audit(tenantId, actor, 'Created department', `${data.name} (${code})${hodLogin ? ` · HOD login ${hodLogin.email}` : ''}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/departments/', deptRecord);
+        syncUsers(s.users, nextUsers);
         return { code, hodLogin };
       },
       updateDepartment: (id, data) => {
@@ -554,6 +656,8 @@ export const useERP = create<ESSState>()(
           users: nextUsers,
           auditLogs: [audit(tenantId, actor, 'Updated department', `${name} (${code}) · HOD ${updated.hod}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('PATCH', `/app/departments/${encodeURIComponent(id)}/`, updated);
+        syncUsers(s.users, nextUsers);
         return { ok: true, message: `${name} updated.${hodNote ? ` ${hodNote}` : ''}` };
       },
       addDriver: (data) => {
@@ -580,6 +684,8 @@ export const useERP = create<ESSState>()(
           buses: bus ? st.buses.map((b) => (b.tenantId === tenantId && b.id === bus.id ? { ...b, driverId: userId, driverName: name, driverPhone: data.phone?.trim() || b.driverPhone } : b)) : st.buses,
           auditLogs: [audit(tenantId, actor, 'Added driver', `${name} · ${bus?.id ?? 'no bus'} · login ${email}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/users/', driverUser);
+        syncWrite('POST', '/app/drivers/', driverRecord);
         return { ok: true, message: `Driver ${name} added with login ${email} and password ${password}.`, loginEmail: email, loginPassword: password };
       },
 
@@ -616,6 +722,7 @@ export const useERP = create<ESSState>()(
           buses: [bus, ...st.buses],
           auditLogs: [audit(tenantId, actor, 'Added bus', `${bus.id} · ${bus.regNo} · ${bus.capacity} seats`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/buses/', bus);
         return { ok: true, message: `Bus ${bus.id} added to the fleet.`, bus };
       },
 
@@ -659,6 +766,7 @@ export const useERP = create<ESSState>()(
             : st.buses,
           auditLogs: [audit(tenantId, actor, 'Created route', `${route.shortName} · ${route.name} (${stops.length} stops)`, '10.20.1.9'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/routes/', route);
         return { ok: true, message: `Route ${route.shortName} created with ${stops.length} stop(s).`, route };
       },
 
@@ -669,6 +777,7 @@ export const useERP = create<ESSState>()(
           key: `custom_${slug}_${Date.now().toString(36).slice(-4)}`, label: data.label.trim(), type: data.type,
         };
         set((s) => ({ customColumns: [...(s.customColumns ?? []), col] }));
+        syncWrite('POST', '/app/records/_custom_columns/', col);
         return col;
       },
 
@@ -676,14 +785,21 @@ export const useERP = create<ESSState>()(
         const { tenantId } = actorContext();
         const rec: GenericRecord = { id: nid(collection.slice(0, 3)), tenantId, ...data };
         set((s) => ({ generic: { ...s.generic, [collection]: [rec, ...(s.generic[collection] ?? [])] } }));
+        syncWrite('POST', `/app/records/${encodeURIComponent(collection)}/`, rec);
         return rec;
       },
-      updateGeneric: (collection, id, patch) => set((s) => ({
-        generic: { ...s.generic, [collection]: (s.generic[collection] ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r)) },
-      })),
-      removeGeneric: (collection, id) => set((s) => ({
-        generic: { ...s.generic, [collection]: (s.generic[collection] ?? []).filter((r) => r.id !== id) },
-      })),
+      updateGeneric: (collection, id, patch) => {
+        set((s) => ({
+          generic: { ...s.generic, [collection]: (s.generic[collection] ?? []).map((r) => (r.id === id ? { ...r, ...patch } : r)) },
+        }));
+        syncWrite('PATCH', `/app/records/${encodeURIComponent(collection)}/${encodeURIComponent(id)}/`, patch);
+      },
+      removeGeneric: (collection, id) => {
+        set((s) => ({
+          generic: { ...s.generic, [collection]: (s.generic[collection] ?? []).filter((r) => r.id !== id) },
+        }));
+        syncWrite('DELETE', `/app/records/${encodeURIComponent(collection)}/${encodeURIComponent(id)}/`);
+      },
 
       payFee: (studentId, amount, method, purpose, actor) => {
         const s = get();
@@ -721,6 +837,8 @@ export const useERP = create<ESSState>()(
           notifications: [...newNotifs, ...st.notifications],
           auditLogs: [audit(student.tenantId, actor, 'Recorded fee payment (demo gateway)', `${student.name} (${student.id}) · ₹${amount.toLocaleString('en-IN')} via ${method} · ${txn.receiptNo}`, '10.20.2.44'), ...st.auditLogs],
         }));
+        syncWrite('POST', '/app/fees/', txn);
+        persistNotifications(newNotifs);
         return { ok: true, message: `Payment of ₹${amount.toLocaleString('en-IN')} recorded. Receipt ${txn.receiptNo}.`, txn };
       },
 
@@ -734,6 +852,7 @@ export const useERP = create<ESSState>()(
           students: st.students.map((x) => (x.id === txn.studentId ? { ...x, feePaid: Math.max(0, x.feePaid - txn.amount) } : x)),
           auditLogs: [audit(txn.tenantId, actor, 'Refunded fee payment', `${txn.studentName} (${txn.studentId}) · ${txn.id} · ₹${txn.amount.toLocaleString('en-IN')}`), ...st.auditLogs],
         }));
+        syncWrite('PATCH', `/app/fees/${encodeURIComponent(txnId)}/`, { status: 'refunded' });
         return { ok: true, message: `Refund of ₹${txn.amount.toLocaleString('en-IN')} recorded for ${txn.studentName}.` };
       },
 
@@ -762,6 +881,7 @@ export const useERP = create<ESSState>()(
           buses: st.buses.map((b) => (b.tenantId === tenantId && b.id === bus.id ? { ...b, status: 'on_trip', speed: 0, etaMin: 11, lastGpsUpdate: 'just now' } : b)),
           auditLogs: [audit(tenantId, actor, 'Started trip', `${trip.id} · ${bus.id} · ${route.shortName}`, '10.20.4.18'), ...st.auditLogs],
         }));
+        persistTransport();
         return { ok: true, message: `Trip ${trip.id} started at ${clock12(trip.simTime)}.`, tripId: trip.id };
       },
 
@@ -825,6 +945,8 @@ export const useERP = create<ESSState>()(
             ...st.auditLogs,
           ],
         }));
+        persistTransport();
+        persistNotifications(newNotifs);
         return { ok: true, message: `Arrived at ${nextStop.name}. ${absentCount > 0 ? `${absentCount} student(s) marked not boarded and alerts sent.` : 'Pickup window closed.'}` };
       },
 
@@ -844,6 +966,7 @@ export const useERP = create<ESSState>()(
           buses: st.buses.map((b) => (b.tenantId === trip.tenantId && b.id === trip.busId ? { ...b, status: 'idle', speed: 0, etaMin: 0, odometer: b.odometer + 18, lastGpsUpdate: 'just now' } : b)),
           auditLogs: [audit(trip.tenantId, actor, 'Ended trip', `${trip.id} · ${trip.busId} · all drop-offs verified`, '10.20.4.18'), ...st.auditLogs],
         }));
+        persistTransport();
         return { ok: true, message: `Trip ${trip.id} completed. ${trip.busId} is back at the depot.` };
       },
 
@@ -927,6 +1050,8 @@ export const useERP = create<ESSState>()(
             scans: [rec, ...st.scans],
             auditLogs: [audit(trip.tenantId, actor, `Boarded student via ${method}`, `${student.name} (${student.id}) · ${trip.busId} · ${stop.name}`, '10.20.4.18'), ...st.auditLogs],
           }));
+          persistTransport();
+          persistNotifications(notifs);
           return { ok: true, code: 'VALID', title: 'Boarding verified', message: `${student.name} boarded ${trip.busId} at ${stop.name}. Parent notification sent.`, student, attendance: updated, action: 'boarded' };
         }
 
@@ -952,6 +1077,8 @@ export const useERP = create<ESSState>()(
           scans: [rec, ...st.scans],
           auditLogs: [audit(trip.tenantId, actor, `Dropped student via ${method}`, `${student.name} (${student.id}) · ${trip.busId} · ${finalStop.name}`, '10.20.4.18'), ...st.auditLogs],
         }));
+        persistTransport();
+        persistNotifications(notifs);
         return { ok: true, code: 'VALID', title: 'Drop-off verified', message: `${student.name} dropped off at ${finalStop.name}. Parent notification sent.`, student, attendance: updated, action: 'dropped' };
       },
 
@@ -985,6 +1112,8 @@ export const useERP = create<ESSState>()(
           notifications: [...notifs, ...st.notifications],
           auditLogs: [audit(trip.tenantId, actor, 'Authorized late boarding correction', `${student.name} (${student.id}) · ${trip.busId} · at ${stop.name} · reason: ${note.trim()}`, '10.20.1.9'), ...st.auditLogs],
         }));
+        persistTransport();
+        persistNotifications(notifs);
         return { ok: true, message: `${student.name} marked boarded with an audit note. Parent notified.` };
       },
 
@@ -1013,81 +1142,120 @@ export const useERP = create<ESSState>()(
           notifications: [...excNotifs, ...st.notifications],
           auditLogs: [audit(student.tenantId, actor, 'Recorded planned transport absence', `${student.name} (${student.id}) · ${trip.id} · ${reason.trim()}`), ...st.auditLogs],
         }));
+        persistTransport();
+        persistNotifications(excNotifs);
         return { ok: true, message: `${student.name} is now marked excused for today's trip. Class teacher notified.` };
       },
 
-      markAllNotificationsRead: (tenantId, role, userId) => set((s) => ({
-        notifications: s.notifications.map((n) => (
-          n.tenantId === tenantId && n.recipientRole === role && (!n.recipientUserId || n.recipientUserId === userId) ? { ...n, read: true } : n
-        )),
-      })),
-      markNotificationRead: (id) => set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })),
-      retryNotification: (id) => set((s) => {
+      markAllNotificationsRead: (tenantId, role, userId) => {
+        set((s) => ({
+          notifications: s.notifications.map((n) => (
+            n.tenantId === tenantId && n.recipientRole === role && (!n.recipientUserId || n.recipientUserId === userId) ? { ...n, read: true } : n
+          )),
+        }));
+        syncWrite('POST', '/app/notifications/read-all/', {});
+      },
+      markNotificationRead: (id) => {
+        set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
+        syncWrite('PATCH', `/app/notifications/${encodeURIComponent(id)}/`, { read: true });
+      },
+      retryNotification: (id) => {
+        const s = get();
         const n = s.notifications.find((x) => x.id === id);
-        if (!n) return {};
+        if (!n) return;
         const delivery = { ...n.delivery };
         if (delivery.push === 'failed') delivery.push = s.settings.pushEnabled ? 'delivered' : 'failed';
         if (delivery.sms === 'failed' && s.settings.smsFallback) delivery.sms = 'delivered';
         if (delivery.email === 'failed' && s.settings.emailEnabled) delivery.email = 'delivered';
-        return {
-          notifications: s.notifications.map((x) => (x.id === id ? { ...x, delivery, retries: (x.retries ?? 0) + 1 } : x)),
-          auditLogs: [audit(n.tenantId, 'System · Notification worker', 'Retried failed notification delivery', `${n.title} · ${n.id}`, 'worker-02'), ...s.auditLogs],
-        };
-      }),
-      sendNotification: (partial) => set((s) => {
-        if (partial.dedupeKey && s.notifications.some((n) => n.dedupeKey === partial.dedupeKey)) return {};
-        return { notifications: [makeNotification(partial, s.settings), ...s.notifications] };
-      }),
+        const retries = (n.retries ?? 0) + 1;
+        set((st) => ({
+          notifications: st.notifications.map((x) => (x.id === id ? { ...x, delivery, retries } : x)),
+          auditLogs: [audit(n.tenantId, 'System · Notification worker', 'Retried failed notification delivery', `${n.title} · ${n.id}`, 'worker-02'), ...st.auditLogs],
+        }));
+        syncWrite('PATCH', `/app/notifications/${encodeURIComponent(id)}/`, { delivery, retries });
+      },
+      sendNotification: (partial) => {
+        const s = get();
+        if (partial.dedupeKey && s.notifications.some((n) => n.dedupeKey === partial.dedupeKey)) return;
+        const notification = makeNotification(partial, s.settings);
+        set((st) => ({ notifications: [notification, ...st.notifications] }));
+        syncWrite('POST', '/app/notifications/', notification);
+      },
 
-      verifySchool: (id, actor) => set((s) => ({
-        schools: s.schools.map((c) => (c.id === id ? { ...c, verified: true } : c)),
-        generic: { ...s.generic, auditLogsPlatform: [{ id: nid('audp'), tenantId: 'platform', actor, action: 'Verified school', target: `${s.schools.find((c) => c.id === id)?.name ?? id} · KYC and affiliation documents approved`, time: nowISO(), ip: '103.21.44.2' }, ...(s.generic.auditLogsPlatform ?? [])] },
-      })),
-      setSchoolStatus: (id, status, actor, reason) => set((s) => {
-        const c = s.schools.find((x) => x.id === id);
-        if (!c) return {};
+      verifySchool: (id, actor) => {
+        const target = get().schools.find((c) => c.id === id);
+        const row = { id: nid('audp'), tenantId: 'platform', actor, action: 'Verified school', target: `${target?.name ?? id} · KYC and affiliation documents approved`, time: nowISO(), ip: '103.21.44.2' };
+        set((s) => ({
+          schools: s.schools.map((c) => (c.id === id ? { ...c, verified: true } : c)),
+          generic: { ...s.generic, auditLogsPlatform: [row, ...(s.generic.auditLogsPlatform ?? [])] },
+        }));
+        syncWrite('PATCH', `/app/schools/${encodeURIComponent(id)}/`, { verified: true });
+        syncWrite('POST', '/app/records/auditLogsPlatform/', row);
+      },
+      setSchoolStatus: (id, status, actor, reason) => {
+        const c = get().schools.find((x) => x.id === id);
+        if (!c) return;
         const mrr = status === 'active' || status === 'trial' ? (status === 'trial' ? 0 : planAmount(c.plan, c.billingCycle) / (c.billingCycle === 'yearly' ? 12 : 1) + (c.addons.includes('GPS Tracking') ? 4500 : 0)) : 0;
-        return {
+        const row = { id: nid('audp'), tenantId: 'platform', actor, action: `Changed school status to ${status}`, target: `${c.name} (${c.code})${reason ? ` · ${reason}` : ''}`, time: nowISO(), ip: '103.21.44.2' };
+        set((s) => ({
           schools: s.schools.map((x) => (x.id === id ? { ...x, status, mrr } : x)),
-          generic: { ...s.generic, auditLogsPlatform: [{ id: nid('audp'), tenantId: 'platform', actor, action: `Changed school status to ${status}`, target: `${c.name} (${c.code})${reason ? ` · ${reason}` : ''}`, time: nowISO(), ip: '103.21.44.2' }, ...(s.generic.auditLogsPlatform ?? [])] },
-        };
-      }),
-      renewSchool: (id, actor) => set((s) => {
+          generic: { ...s.generic, auditLogsPlatform: [row, ...(s.generic.auditLogsPlatform ?? [])] },
+        }));
+        syncWrite('PATCH', `/app/schools/${encodeURIComponent(id)}/`, { status, mrr });
+        syncWrite('POST', '/app/records/auditLogsPlatform/', row);
+      },
+      renewSchool: (id, actor) => {
+        const s = get();
         const c = s.schools.find((x) => x.id === id);
-        if (!c) return {};
+        if (!c) return;
         const months = c.billingCycle === 'yearly' ? 12 : 1;
         const amount = planAmount(c.plan, c.billingCycle) + (c.addons.includes('GPS Tracking') ? 4500 * months : 0);
         const renewalAt = addMonths(c.renewalAt < todayISO() ? todayISO() : c.renewalAt, months);
         const paid = ['active', 'trial'].includes(c.status);
-        return {
-          schools: s.schools.map((x) => (x.id === id ? { ...x, renewalAt, status: paid ? 'active' : x.status } : x)),
+        const invoiceRow = { id: nid('inv'), tenantId: 'platform', invoiceNo: `INV-2026-${1285 + (s.generic.invoices?.length ?? 0)}`, school: c.name, plan: `${c.plan[0].toUpperCase()}${c.plan.slice(1)} · ${c.billingCycle}`, amount, issued: todayISO(), due: todayISO(), status: paid ? 'Paid' : 'Overdue' };
+        const paymentRow = { id: nid('ppay'), tenantId: 'platform', school: c.name, invoice: invoiceRow.invoiceNo, amount, method: 'UPI', gateway: 'Razorpay', date: todayISO(), status: paid ? 'Success' : 'Failed' };
+        const auditRow = { id: nid('audp'), tenantId: 'platform', actor, action: 'Processed subscription renewal', target: `${c.name} · renewed to ${renewalAt}`, time: nowISO(), ip: '103.21.44.2' };
+        set((st) => ({
+          schools: st.schools.map((x) => (x.id === id ? { ...x, renewalAt, status: paid ? 'active' : x.status } : x)),
           generic: {
-            ...s.generic,
-            invoices: [{ id: nid('inv'), tenantId: 'platform', invoiceNo: `INV-2026-${1285 + (s.generic.invoices?.length ?? 0)}`, school: c.name, plan: `${c.plan[0].toUpperCase()}${c.plan.slice(1)} · ${c.billingCycle}`, amount, issued: todayISO(), due: todayISO(), status: paid ? 'Paid' : 'Overdue' }, ...(s.generic.invoices ?? [])],
-            platformPayments: [{ id: nid('ppay'), tenantId: 'platform', school: c.name, invoice: `INV-2026-${1285 + (s.generic.invoices?.length ?? 0)}`, amount, method: 'UPI', gateway: 'Razorpay', date: todayISO(), status: paid ? 'Success' : 'Failed' }, ...(s.generic.platformPayments ?? [])],
-            auditLogsPlatform: [{ id: nid('audp'), tenantId: 'platform', actor, action: 'Processed subscription renewal', target: `${c.name} · renewed to ${renewalAt}`, time: nowISO(), ip: '103.21.44.2' }, ...(s.generic.auditLogsPlatform ?? [])],
+            ...st.generic,
+            invoices: [invoiceRow, ...(st.generic.invoices ?? [])],
+            platformPayments: [paymentRow, ...(st.generic.platformPayments ?? [])],
+            auditLogsPlatform: [auditRow, ...(st.generic.auditLogsPlatform ?? [])],
           },
-        };
-      }),
-      extendTrial: (id, days, actor) => set((s) => {
-        const c = s.schools.find((x) => x.id === id) as (School & { trialEndsAt?: string }) | undefined;
-        if (!c) return {};
+        }));
+        syncWrite('PATCH', `/app/schools/${encodeURIComponent(id)}/`, { renewalAt, status: paid ? 'active' : c.status });
+        syncWrite('POST', '/app/records/invoices/', invoiceRow);
+        syncWrite('POST', '/app/records/platformPayments/', paymentRow);
+        syncWrite('POST', '/app/records/auditLogsPlatform/', auditRow);
+      },
+      extendTrial: (id, days, actor) => {
+        const c = get().schools.find((x) => x.id === id) as (School & { trialEndsAt?: string }) | undefined;
+        if (!c) return;
         const base = c.trialEndsAt && c.trialEndsAt > todayISO() ? c.trialEndsAt : todayISO();
         const trialEndsAt = addDays(base, days);
-        return {
+        const row = { id: nid('audp'), tenantId: 'platform', actor, action: 'Extended free trial', target: `${c.name} · trial now ends ${trialEndsAt}`, time: nowISO(), ip: '103.21.44.2' };
+        set((s) => ({
           schools: s.schools.map((x) => (x.id === id ? ({ ...x, status: 'trial', trialEndsAt, renewalAt: trialEndsAt } as School) : x)),
-          generic: { ...s.generic, auditLogsPlatform: [{ id: nid('audp'), tenantId: 'platform', actor, action: 'Extended free trial', target: `${c.name} · trial now ends ${trialEndsAt}`, time: nowISO(), ip: '103.21.44.2' }, ...(s.generic.auditLogsPlatform ?? [])] },
-        };
-      }),
-      changeSchoolPlan: (id, plan, cycle, actor) => set((s) => {
-        const c = s.schools.find((x) => x.id === id);
-        if (!c) return {};
+          generic: { ...s.generic, auditLogsPlatform: [row, ...(s.generic.auditLogsPlatform ?? [])] },
+        }));
+        syncWrite('PATCH', `/app/schools/${encodeURIComponent(id)}/`, { status: 'trial', trialEndsAt, renewalAt: trialEndsAt });
+        syncWrite('POST', '/app/records/auditLogsPlatform/', row);
+      },
+      changeSchoolPlan: (id, plan, cycle, actor) => {
+        const c = get().schools.find((x) => x.id === id);
+        if (!c) return;
         const monthly = planAmount(plan, cycle) / (cycle === 'yearly' ? 12 : 1) + (c.addons.includes('GPS Tracking') && plan !== 'starter' ? 4500 : 0);
-        return {
-          schools: s.schools.map((x) => (x.id === id ? { ...x, plan, billingCycle: cycle, mrr: x.status === 'active' ? Math.round(monthly) : 0, renewalAt: addMonths(todayISO(), cycle === 'yearly' ? 12 : 1) } : x)),
-          generic: { ...s.generic, auditLogsPlatform: [{ id: nid('audp'), tenantId: 'platform', actor, action: 'Changed subscription plan', target: `${c.name} · ${c.plan} → ${plan} (${cycle})`, time: nowISO(), ip: '103.21.44.2' }, ...(s.generic.auditLogsPlatform ?? [])] },
-        };
-      }),
+        const mrr = c.status === 'active' ? Math.round(monthly) : 0;
+        const renewalAt = addMonths(todayISO(), cycle === 'yearly' ? 12 : 1);
+        const row = { id: nid('audp'), tenantId: 'platform', actor, action: 'Changed subscription plan', target: `${c.name} · ${c.plan} → ${plan} (${cycle})`, time: nowISO(), ip: '103.21.44.2' };
+        set((s) => ({
+          schools: s.schools.map((x) => (x.id === id ? { ...x, plan, billingCycle: cycle, mrr, renewalAt } : x)),
+          generic: { ...s.generic, auditLogsPlatform: [row, ...(s.generic.auditLogsPlatform ?? [])] },
+        }));
+        syncWrite('PATCH', `/app/schools/${encodeURIComponent(id)}/`, { plan, billingCycle: cycle, mrr, renewalAt });
+        syncWrite('POST', '/app/records/auditLogsPlatform/', row);
+      },
       addSchool: (data) => {
         const s = get();
         const school: School = {
@@ -1098,48 +1266,35 @@ export const useERP = create<ESSState>()(
         };
         const adminUser = { id: `admin-${school.id}`, role: 'admin' as const, name: data.adminName, email: data.adminEmail, tenantId: school.id, title: 'School Administrator', password: data.adminPassword };
         const { actor } = actorContext();
+        const classRows = defaultClassSections(school.id);
+        const auditRow = { id: nid('audp'), tenantId: 'platform', actor, action: 'Provisioned new tenant', target: `${school.name} (${school.code}) · 30-day trial · ${school.plan} plan · admin ${school.adminEmail}`, time: nowISO(), ip: '103.21.44.2' };
+        const { bus: defaultBus, route: defaultRoute } = defaultTenantTransport(school.id);
         set((st) => ({
           schools: [school, ...st.schools],
           users: [...st.users, adminUser],
+          buses: [defaultBus, ...st.buses.filter((b) => b.tenantId !== school.id)],
+          routes: [defaultRoute, ...st.routes.filter((r) => r.tenantId !== school.id)],
           generic: {
             ...st.generic,
-            classes: [...defaultClassSections(school.id), ...(st.generic.classes ?? []).filter((r) => r.tenantId !== school.id)],
-            auditLogsPlatform: [{ id: nid('audp'), tenantId: 'platform', actor, action: 'Provisioned new tenant', target: `${school.name} (${school.code}) · 30-day trial · ${school.plan} plan · admin ${school.adminEmail}`, time: nowISO(), ip: '103.21.44.2' }, ...(st.generic.auditLogsPlatform ?? [])],
+            classes: [...classRows, ...(st.generic.classes ?? []).filter((r) => r.tenantId !== school.id)],
+            auditLogsPlatform: [auditRow, ...(st.generic.auditLogsPlatform ?? [])],
           },
         }));
+        // Save the new school (and its admin login), starter transport and class sections to MySQL.
+        syncWrite('POST', '/app/schools/', school);
+        syncWrite('POST', '/app/buses/', defaultBus);
+        syncWrite('POST', '/app/routes/', defaultRoute);
+        for (const row of classRows) syncWrite('POST', '/app/records/classes/', row);
+        syncWrite('POST', '/app/records/auditLogsPlatform/', auditRow);
         return school;
       },
 
-      resetDemo: () => set({ ...baseState() }),
-    }),
-    {
-      name: 'edusphere-erp-v4',
-      version: 6,
-      migrate: (persisted) => {
-        const state = { ...(persisted as ESSState & { colleges?: School[] }) };
-        // Older saved data used "colleges" for the tenant list. Keep that data under "schools".
-        if (!state.schools && state.colleges) state.schools = state.colleges;
-        delete state.colleges;
-        const buses = [...(state.buses ?? [])];
-        const routes = [...(state.routes ?? [])];
-        const generic = { ...(state.generic ?? {}) };
-        let classes = [...(generic.classes ?? [])];
-        // Every school gets class sections from Pre-KG to Class 10 when they are missing.
-        for (const c of state.schools ?? []) {
-          if (!classes.some((r) => r.tenantId === c.id)) {
-            classes = [...defaultClassSections(c.id), ...classes];
-          }
-        }
-        generic.classes = classes;
-        return { ...state, buses, routes, generic };
+      // Reloads the workspace from MySQL. It never deletes database records.
+      resetDemo: () => {
+        set({ ...baseState() });
+        void get().hydrate();
       },
-      partialize: (s) => {
-        const { toasts, ...rest } = s;
-        return rest;
-      },
-    },
-  ),
-);
+    }));
 
 function messagingKey(stamp: string) {
   return stamp.replace(/[^0-9]/g, '');

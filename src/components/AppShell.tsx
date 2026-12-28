@@ -610,12 +610,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                         onClick={() => {
                           resetDemo();
                           setProfileOpen(false);
-                          toast('Workspace reset', 'success', 'All workspace records were cleared to the clean initial state.');
+                          toast('Workspace reloaded', 'success', 'The latest records were loaded from the school database.');
                           navigate(`${base}/overview`);
                         }}
                         className="menu-item"
                       >
-                        <RotateCcw className="h-4 w-4" />Reset workspace data
+                        <RotateCcw className="h-4 w-4" />Reload workspace data
                       </button>
                       <div className="my-1 h-px bg-line" />
                       <button onClick={() => { logout(); navigate('/login'); }} className="menu-item text-danger-600 hover:bg-danger-50 dark:text-danger-300 dark:hover:bg-danger-500/10">
@@ -736,7 +736,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Mail className="h-3.5 w-3.5" />support@vasdolitechnologies.com
             </a>
           </div>
-          <p className="text-[11.5px] leading-relaxed text-muted">Workspace data is stored in this browser for the demo. Use “Reset workspace data” in the profile menu to return to a clean state. This reset cannot be undone.</p>
+          <p className="text-[11.5px] leading-relaxed text-muted">All school records are stored in the school database. Use “Reload workspace data” in the profile menu to load the latest records again. Reloading does not delete any data.</p>
         </div>
       </Drawer>
 

@@ -89,12 +89,12 @@ if os.environ.get('MYSQL_DATABASE'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.mysql',
-            'NAME': os.environ['MYSQL_DATABASE'],
-            'USER': os.environ.get('MYSQL_USER', 'vasdol_app'),
+            'NAME': os.environ.get('MYSQL_DATABASE', 'vasdol_school_management'),
+            'USER': os.environ.get('MYSQL_USER', 'root'),
             'PASSWORD': os.environ.get('MYSQL_PASSWORD', ''),
             'HOST': os.environ.get('MYSQL_HOST', '127.0.0.1'),
             'PORT': os.environ.get('MYSQL_PORT', '3306'),
-            'CONN_MAX_AGE': env_int('MYSQL_POOL_MAX_AGE', 300),
+            'CONN_MAX_AGE': env_int('MYSQL_POOL_MAX_AGE', 60),
             'CONN_HEALTH_CHECKS': env_bool('MYSQL_POOL_HEALTH_CHECKS', True),
             'OPTIONS': _mysql_options,
         }

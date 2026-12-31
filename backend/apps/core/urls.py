@@ -31,7 +31,7 @@ urlpatterns = [
     path('transport/summary/', views.transport_summary, name='transport-summary'),
     path('payments/razorpay/webhook/', views.razorpay_webhook, name='razorpay-webhook'),
 
-    # ---- API used by the Vasdol EduSphere web app (all data in MySQL) ----
+    # ---- API used by the Vasdol EduSphere web app (all data in SQLite) ----
     path('app/bootstrap/', portal_views.app_bootstrap, name='app-bootstrap'),
     path('app/students/', portal_views.app_students, name='app-students'),
     path('app/students/<str:key>/', portal_views.app_student_detail, name='app-student-detail'),

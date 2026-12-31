@@ -1,7 +1,7 @@
 """Django settings for EduSphere ERP.
 
-All secrets and integration keys come from environment variables. The backend
-is deployable with MySQL + Redis in Docker; SQLite is only a local fallback.
+All secrets and integration keys come from environment variables. All school
+data is stored in one SQLite3 database file (db.sqlite3) through the Django ORM.
 """
 import os
 from datetime import timedelta
@@ -75,38 +75,19 @@ TEMPLATES = [
 WSGI_APPLICATION = 'edusphere.wsgi.application'
 ASGI_APPLICATION = 'edusphere.asgi.application'
 
-# ---- Database: MySQL is the primary database -------------------------------
-# Pool: Django keeps each MySQL connection open and reuses it (CONN_MAX_AGE) and
-# checks a reused connection before it is used (CONN_HEALTH_CHECKS).
-if os.environ.get('MYSQL_DATABASE'):
-    _mysql_options = {
-        'charset': 'utf8mb4',
-        'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
-        'connect_timeout': env_int('MYSQL_CONNECT_TIMEOUT', 5),
+# ---- Database: SQLite3 is the only data store ------------------------------
+# Every row is saved in this single file through the Django ORM. Set SQLITE_PATH
+# to move the file (for example to a mounted volume in Docker).
+SQLITE_PATH = os.environ.get('SQLITE_PATH', str(BASE_DIR / 'db.sqlite3'))
+DATABASES = {
+    'default': {
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': SQLITE_PATH,
+        'OPTIONS': {
+            'timeout': 20,
+        },
     }
-    if os.environ.get('MYSQL_SSL_CA'):
-        _mysql_options['ssl'] = {'ca': os.environ['MYSQL_SSL_CA']}
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.mysql',
-            'NAME': os.environ.get('MYSQL_DATABASE', 'vasdol_school_management'),
-            'USER': os.environ.get('MYSQL_USER', 'root'),
-            'PASSWORD': os.environ.get('MYSQL_PASSWORD', 'root'),
-            'HOST': os.environ.get('MYSQL_HOST', '127.0.0.1'),
-            'PORT': os.environ.get('MYSQL_PORT', '3306'),
-            'CONN_MAX_AGE': env_int('MYSQL_POOL_MAX_AGE', 60),
-            'CONN_HEALTH_CHECKS': env_bool('MYSQL_POOL_HEALTH_CHECKS', True),
-            'OPTIONS': _mysql_options,
-        }
-    }
-else:
-    # Fallback only when MYSQL_DATABASE is not set (for example a quick offline check).
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db.sqlite3',
-        }
-    }
+}
 
 AUTH_USER_MODEL = 'core.User'
 AUTH_PASSWORD_VALIDATORS = [

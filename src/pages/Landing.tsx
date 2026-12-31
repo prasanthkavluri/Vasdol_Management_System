@@ -7,6 +7,7 @@ import {
 import { useERP } from '../store/erp';
 import { Logo, LogoMark } from '../components/Logo';
 import { cn, inr } from '../lib/utils';
+import { useTilt } from '../lib/useTilt';
 
 function scrollTo(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -38,8 +39,14 @@ function Sparkline({ points, color = '#16A36A' }: { points: number[]; color?: st
 }
 
 function ProductPreview() {
+  const tilt = useTilt<HTMLDivElement>(5);
   return (
-    <div className="relative mx-auto w-full max-w-[620px]">
+    <div
+      ref={tilt.ref}
+      onPointerMove={tilt.onPointerMove}
+      onPointerLeave={tilt.onPointerLeave}
+      className="tilt-card relative mx-auto w-full max-w-[620px] rounded-[24px]"
+    >
       {/* Glow plate */}
       <div className="absolute -inset-6 -z-10 rounded-[36px] bg-brand-500/10 blur-2xl" />
       <div className="overflow-hidden rounded-[24px] border border-white/10 bg-[#0f1a16] shadow-[0_40px_90px_-30px_rgba(6,32,25,0.65)]">
@@ -197,6 +204,13 @@ export default function Landing() {
       <section className="relative">
         <div className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[620px] overflow-hidden">
           <div className="grid-noise absolute inset-0 opacity-50 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+          <div className="orb -left-16 top-10 h-72 w-72 animate-float-slow bg-brand-400/25" />
+          <div className="orb right-0 top-28 h-80 w-80 animate-float-slow bg-teal-400/20" style={{ animationDelay: '-5s' }} />
+          <div className="orb left-1/3 top-72 h-56 w-56 animate-float-slow bg-amber-400/20" style={{ animationDelay: '-8s' }} />
+          <div className="scene-3d absolute right-[7%] top-16 hidden opacity-70 lg:block">
+            <div className="cube-3d"><span /><span /><span /><span /><span /><span /></div>
+          </div>
+          <div className="orbit-3d -bottom-20 left-[6%] hidden opacity-60 lg:block" />
         </div>
         <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-14 sm:px-8 lg:grid-cols-[1.02fr_1fr] lg:gap-10 lg:pb-28 lg:pt-20">
           <div className="animate-fade-up">
@@ -205,13 +219,13 @@ export default function Landing() {
               The education operating system for modern institutions
             </div>
             <h1 className="mt-6 font-display text-[40px] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink sm:text-[54px] lg:text-[60px]">
-              Run your entire institution from one <span className="relative whitespace-nowrap text-brand-700 dark:text-brand-300">calm workspace.<svg viewBox="0 0 260 12" className="absolute -bottom-1 left-0 h-2.5 w-full text-amber-400" preserveAspectRatio="none"><path d="M3 8.5C56 3 168 2 257 6" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /></svg></span>
+              Run your entire institution from one <span className="text-gradient relative whitespace-nowrap">calm workspace.<svg viewBox="0 0 260 12" className="absolute -bottom-1 left-0 h-2.5 w-full text-amber-400" preserveAspectRatio="none"><path d="M3 8.5C56 3 168 2 257 6" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" /></svg></span>
             </h1>
             <p className="mt-6 max-w-xl text-[16px] leading-relaxed text-muted sm:text-[17px]">
               Vasdol EduSphere brings students, teachers, attendance, fees, examinations, parent communication and <span className="font-semibold text-ink">smart school-bus transport</span> into one platform — with a focused portal for every role.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link to="/login?role=admin" className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand-600 px-6 text-[14.5px] font-semibold text-white shadow-lg shadow-brand-900/20 transition hover:bg-brand-700">
+              <Link to="/login?role=admin" className="btn-shine inline-flex h-12 items-center gap-2 rounded-xl bg-brand-600 px-6 text-[14.5px] font-semibold text-white shadow-lg shadow-brand-900/20 transition hover:-translate-y-0.5 hover:bg-brand-700 hover:shadow-xl">
                 Explore the live demo <ArrowRight className="h-4 w-4" />
               </Link>
               <Link to="/login?role=driver" className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-5 text-[14.5px] font-semibold text-ink shadow-sm transition hover:bg-elevated">
@@ -278,7 +292,7 @@ export default function Landing() {
             { icon: Sparkles, title: 'AI that assists, never decides', body: 'Study plans, question papers, lesson plans and risk flags help staff act faster. High-impact calls always need a human review.' },
             { icon: ShieldCheck, title: 'Isolation you can prove', body: 'Tenant-scoped queries, role-based permissions, audit logs, rate limits and signed payment verification are built into the core.' },
           ].map((f) => (
-            <div key={f.title} className="card p-6 transition duration-200 hover:-translate-y-0.5 hover:shadow-lift">
+            <div key={f.title} className="card card-3d p-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-elevated text-brand-700 ring-1 ring-line dark:text-brand-300"><f.icon className="h-[18px] w-[18px]" /></div>
               <h3 className="mt-4 font-display text-[16.5px] font-bold">{f.title}</h3>
               <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{f.body}</p>
@@ -361,7 +375,7 @@ export default function Landing() {
         </div>
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {PORTAL_CARDS.map((p) => (
-            <Link key={p.role} to={`/login?role=${p.role}`} className="card group flex flex-col p-6 transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lift">
+            <Link key={p.role} to={`/login?role=${p.role}`} className="card card-3d group flex flex-col p-6 hover:border-brand-300">
               <div className="flex items-center justify-between">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-elevated text-brand-700 ring-1 ring-line dark:text-brand-300"><p.icon className="h-[18px] w-[18px]" /></div>
                 <span className="flex h-7 w-7 items-center justify-center rounded-full border border-line text-muted transition group-hover:border-brand-500 group-hover:bg-brand-600 group-hover:text-white"><ArrowRight className="h-3.5 w-3.5" /></span>

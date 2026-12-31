@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '../lib/utils';
+import { useTilt } from '../lib/useTilt';
 
 export type StatTone = 'brand' | 'teal' | 'green' | 'amber' | 'red' | 'navy';
 
@@ -23,11 +24,13 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'brand', onCli
   className?: string;
 }) {
   const t = TONES[tone];
+  const buttonTilt = useTilt<HTMLButtonElement>(8);
+  const cardTilt = useTilt<HTMLDivElement>(8);
   const body = (
     <>
       <div className="flex items-start justify-between gap-2">
         <div className="text-[11.5px] font-semibold uppercase tracking-wider text-muted">{label}</div>
-        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-xl', t.chip)}>
+        <span className={cn('tilt-pop flex h-8 w-8 shrink-0 items-center justify-center rounded-xl shadow-sm', t.chip)}>
           <Icon className="h-4 w-4" />
         </span>
       </div>
@@ -37,12 +40,28 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'brand', onCli
   );
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} className={cn('card !p-4 text-left transition hover:-translate-y-0.5 hover:shadow-lift focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20', className)}>
+      <button
+        ref={buttonTilt.ref}
+        onPointerMove={buttonTilt.onPointerMove}
+        onPointerLeave={buttonTilt.onPointerLeave}
+        type="button"
+        onClick={onClick}
+        className={cn('card tilt-card preserve-3d !p-4 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20', className)}
+      >
         {body}
       </button>
     );
   }
-  return <div className={cn('card !p-4', className)}>{body}</div>;
+  return (
+    <div
+      ref={cardTilt.ref}
+      onPointerMove={cardTilt.onPointerMove}
+      onPointerLeave={cardTilt.onPointerLeave}
+      className={cn('card tilt-card preserve-3d !p-4', className)}
+    >
+      {body}
+    </div>
+  );
 }
 
 /** Circular progress used for attendance and score summaries. */

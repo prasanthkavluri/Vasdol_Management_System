@@ -1,0 +1,591 @@
+[{
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "admin",
+"model": "logentry"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "auth",
+"model": "permission"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "auth",
+"model": "group"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "contenttypes",
+"model": "contenttype"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "sessions",
+"model": "session"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "token_blacklist",
+"model": "blacklistedtoken"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "token_blacklist",
+"model": "outstandingtoken"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "college"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "user"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "bus"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "department"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "route"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "routestop"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "student"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "parentlink"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "notification"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "feetransaction"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "teacher"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "trip"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "transportattendance"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "scanrecord"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "auditlog"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "classsection"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "attendance"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "driver"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "examination"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "examresult"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "feestructure"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "genericrecord"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "leaverequest"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "mark"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "studenttransportassignment"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "subject"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "timetableentry"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "announcement"
+}
+}, {
+"model": "contenttypes.contenttype",
+"fields": {
+"app_label": "core",
+"model": "assignment"
+}
+}, {
+"model": "core.college",
+"pk": "u2006",
+"fields": {
+"code": "U-2006",
+"name": "uma",
+"short_name": "uma",
+"city": "rjy",
+"state": "ap",
+"plan": "professional",
+"billing_cycle": "monthly",
+"status": "active",
+"verified": true,
+"mrr": 35000,
+"addons": [],
+"modules": [
+"students",
+"teachers",
+"attendance",
+"fees"
+],
+"trial_ends_at": "2027-01-27",
+"renewal_at": "2027-01-28",
+"color": "#2B5CC9",
+"created_at": "2026-12-28T16:08:27.591Z"
+}
+}, {
+"model": "core.college",
+"pk": "vps2026",
+"fields": {
+"code": "VPS-2026",
+"name": "Vasdol Public School",
+"short_name": "VPS",
+"city": "Warangal",
+"state": "Telangana",
+"plan": "professional",
+"billing_cycle": "yearly",
+"status": "active",
+"verified": true,
+"mrr": 29166,
+"addons": [],
+"modules": [],
+"trial_ends_at": "2027-01-27",
+"renewal_at": "2027-12-28",
+"color": "#356AE6",
+"created_at": "2026-12-28T14:56:37.646Z"
+}
+}, {
+"model": "core.teacher",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:40.121Z",
+"updated_at": "2026-12-28T14:56:40.121Z",
+"college": "vps2026",
+"record_key": "TCH001",
+"employee_id": "VPS/FAC/001",
+"name": "Priya Verma",
+"photo": "",
+"email": "teacher@vasdolpublic.edu.in",
+"phone": "+91 90000 00003",
+"experience": 6,
+"department": "Primary",
+"designation": "Senior Teacher",
+"subjects": [
+"Mathematics",
+"EVS"
+],
+"classes": [
+"Class 5-A"
+],
+"workload_hours": 18,
+"status": "Active"
+}
+}, {
+"model": "core.route",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:40.846Z",
+"updated_at": "2026-12-28T14:56:40.846Z",
+"college": "vps2026",
+"record_key": "vps2026:R4",
+"name": "Hanamkonda - Kazipet - School Campus",
+"short_name": "Route 4",
+"bus": 1,
+"distance_km": "18.50",
+"path": [
+[
+8,
+28
+],
+[
+84,
+22
+]
+],
+"active": true
+}
+}, {
+"model": "core.routestop",
+"pk": 1,
+"fields": {
+"route": 1,
+"stop_key": "s1",
+"map_x": 12,
+"map_y": 26,
+"name": "Hanamkonda Clock Tower",
+"sequence": 1,
+"scheduled_time": "08:15:00",
+"window_close": "08:20:00",
+"kind": "pickup",
+"lat": null,
+"lng": null,
+"geofence_radius_m": 120
+}
+}, {
+"model": "core.routestop",
+"pk": 2,
+"fields": {
+"route": 1,
+"stop_key": "s2",
+"map_x": 84,
+"map_y": 22,
+"name": "School Campus Gate",
+"sequence": 2,
+"scheduled_time": "09:05:00",
+"window_close": "09:15:00",
+"kind": "drop",
+"lat": null,
+"lng": null,
+"geofence_radius_m": 120
+}
+}, {
+"model": "core.classsection",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:38.869Z",
+"updated_at": "2026-12-28T14:56:38.869Z",
+"college": "vps2026",
+"record_key": "cls-vps2026-class-5-a",
+"class_name": "Class 5",
+"section": "A",
+"stage": "Primary",
+"room": "R-12",
+"students": 1,
+"advisor": "Priya Verma",
+"capacity": 0
+}
+}, {
+"model": "core.subject",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:38.906Z",
+"updated_at": "2026-12-28T14:56:38.906Z",
+"college": "vps2026",
+"record_key": "sub-5af2c529",
+"code": "MATH5",
+"name": "Mathematics",
+"department": "Primary",
+"semester": 1,
+"credits": 1,
+"class_name": "Class 5-A",
+"teacher_name": "Priya Verma"
+}
+}, {
+"model": "core.attendance",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:41.584Z",
+"updated_at": "2026-12-28T14:56:41.584Z",
+"college": "vps2026",
+"record_key": "att-9001",
+"class_section": null,
+"class_name": "Class 5-A",
+"date": "2026-12-28",
+"period": "09:00 - 09:50",
+"subject": "Mathematics",
+"teacher_name": "Priya Verma",
+"present": 27,
+"absent": 1,
+"percentage": "96.43",
+"status": "Submitted"
+}
+}, {
+"model": "core.examination",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:41.619Z",
+"updated_at": "2026-12-28T14:56:41.619Z",
+"college": "vps2026",
+"record_key": "exm-9001",
+"name": "Mid-Term Examination",
+"class_name": "Class 5-A",
+"subject": "Mathematics",
+"date": "2027-01-10",
+"time": "10:00 AM - 12:00 PM",
+"room": "Hall A",
+"status": "Scheduled"
+}
+}, {
+"model": "core.mark",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:41.653Z",
+"updated_at": "2026-12-28T14:56:45.708Z",
+"college": "vps2026",
+"record_key": "mrk-9001",
+"student": 1,
+"student_ref": "STU9001",
+"student_name": "Aarav Sharma",
+"class_name": "Class 5-A",
+"assessment": "Mid-Term Mathematics",
+"max_marks": 100,
+"marks": "95.00",
+"published": true,
+"updated_by": "Priya Verma"
+}
+}, {
+"model": "core.examresult",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:41.691Z",
+"updated_at": "2026-12-28T14:56:41.693Z",
+"college": "vps2026",
+"record_key": "res-9001",
+"student": null,
+"student_name": "Aarav Sharma",
+"roll_no": "26PR1A01",
+"exam": "Mid-Term Examination",
+"percentage": "92.00",
+"grade": "A+",
+"status": "Published"
+}
+}, {
+"model": "core.assignment",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:41.719Z",
+"updated_at": "2026-12-28T14:56:41.719Z",
+"college": "vps2026",
+"record_key": "asg-9001",
+"title": "Fractions worksheet",
+"description": "",
+"subject": "Mathematics",
+"class_name": "Class 5-A",
+"due_date": "2027-01-05",
+"submitted": 0,
+"total": 28,
+"status": "Open",
+"teacher": null
+}
+}, {
+"model": "core.timetableentry",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:38.938Z",
+"updated_at": "2026-12-28T14:56:38.938Z",
+"college": "vps2026",
+"record_key": "tim-07752ef5",
+"day": "Monday",
+"time_slot": "09:00 - 09:50",
+"subject": "Mathematics",
+"class_name": "Class 5-A",
+"room": "R-12",
+"teacher_name": "Priya Verma"
+}
+}, {
+"model": "core.studenttransportassignment",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:40.896Z",
+"updated_at": "2026-12-28T14:56:40.896Z",
+"college": "vps2026",
+"student": 1,
+"bus": 1,
+"route": 1,
+"stop_index": 0,
+"active": true,
+"assigned_on": "2026-12-28"
+}
+}, {
+"model": "core.studenttransportassignment",
+"pk": 2,
+"fields": {
+"created_at": "2026-12-28T15:09:24.490Z",
+"updated_at": "2026-12-28T15:09:24.490Z",
+"college": "vps2026",
+"student": 3,
+"bus": 1,
+"route": 1,
+"stop_index": 0,
+"active": true,
+"assigned_on": "2026-12-28"
+}
+}, {
+"model": "core.genericrecord",
+"pk": 1,
+"fields": {
+"created_at": "2026-12-28T14:56:41.834Z",
+"updated_at": "2026-12-28T14:56:41.834Z",
+"college": "vps2026",
+"collection": "events",
+"record_key": "evt-9001",
+"payload": {
+"date": "2027-02-10",
+"type": "Event",
+"title": "Sports Day",
+"description": "Annual sports day"
+}
+}
+}, {
+"model": "core.genericrecord",
+"pk": 3,
+"fields": {
+"created_at": "2026-12-28T16:07:29.614Z",
+"updated_at": "2026-12-28T16:07:29.614Z",
+"college": null,
+"collection": "auditLogsPlatform",
+"record_key": "audp-h0hzn2",
+"payload": {
+"ip": "103.21.44.2",
+"time": "2026-12-28T16:07:29.555Z",
+"actor": "Super Admin (Super Admin)",
+"action": "Verified school",
+"target": "Vasdol Public School � KYC and affiliation documents approved"
+}
+}
+}, {
+"model": "core.genericrecord",
+"pk": 4,
+"fields": {
+"created_at": "2026-12-28T16:08:30.374Z",
+"updated_at": "2026-12-28T16:08:30.374Z",
+"college": null,
+"collection": "auditLogsPlatform",
+"record_key": "audp-h1qna4",
+"payload": {
+"ip": "103.21.44.2",
+"time": "2026-12-28T16:08:27.430Z",
+"actor": "Super Admin (Super Admin)",
+"action": "Provisioned new tenant",
+"target": "uma (U-2006) � 30-day trial � professional plan � admin uma@gmail.com"
+}
+}
+}, {
+"model": "core.genericrecord",
+"pk": 5,
+"fields": {
+"created_at": "2026-12-28T16:08:30.485Z",
+"updated_at": "2026-12-28T16:08:30.485Z",
+"college": null,
+"collection": "auditLogsPlatform",
+"record_key": "audp-h1scj30",
+"payload": {
+"ip": "103.21.44.2",
+"time": "2026-12-28T16:08:29.635Z",
+"actor": "Super Admin (Super Admin)",
+"action": "Verified school",
+"target": "uma � KYC and affiliation documents approved"
+}
+}
+}, {
+"model": "core.genericrecord",
+"pk": 6,
+"fields": {
+"created_at": "2026-12-28T16:08:37.014Z",
+"updated_at": "2026-12-28T16:08:37.014Z",
+"college": null,
+"collection": "auditLogsPlatform",
+"record_key": "audp-h1xxr36",
+"payload": {
+"ip": "103.21.44.2",
+"time": "2026-12-28T16:08:36.879Z",
+"actor": "Super Admin (Super Admin)",
+"action": "Changed subscription plan",
+"target": 

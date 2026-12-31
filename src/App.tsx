@@ -56,7 +56,7 @@ function PortalGate() {
   const hydrate = useAuth((s) => s.hydrate);
   const expected = getPortalRole(portal);
   useEffect(() => {
-    // A saved session reloads its school data from the MySQL backend.
+    // A saved session reloads its school data from the SQLite backend.
     if (user && !hydrated) void hydrate();
   }, [user, hydrated, hydrate]);
   if (!expected) return <Navigate to="/" replace />;

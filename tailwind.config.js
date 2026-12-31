@@ -123,6 +123,29 @@ export default {
         'slide-in': { from: { opacity: '0', transform: 'translateX(18px)' }, to: { opacity: '1', transform: 'translateX(0)' } },
         'pulse-ring': { '0%': { transform: 'scale(0.7)', opacity: '0.65' }, '100%': { transform: 'scale(2.4)', opacity: '0' } },
         shimmer: { '100%': { transform: 'translateX(100%)' } },
+        'page-in': {
+          from: { opacity: '0', transform: 'perspective(1200px) translateY(16px) rotateX(5deg) scale(.985)' },
+          to: { opacity: '1', transform: 'perspective(1200px) translateY(0) rotateX(0deg) scale(1)' },
+        },
+        'pop-in': {
+          '0%': { opacity: '0', transform: 'scale(.9) translateY(10px)' },
+          '70%': { opacity: '1', transform: 'scale(1.02) translateY(-2px)' },
+          '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+        },
+        float: {
+          '0%, 100%': { transform: 'translateY(0) rotate(-1deg)' },
+          '50%': { transform: 'translateY(-14px) rotate(1.5deg)' },
+        },
+        'float-slow': {
+          '0%, 100%': { transform: 'translate3d(0,0,0) scale(1)' },
+          '50%': { transform: 'translate3d(0,-22px,0) scale(1.04)' },
+        },
+        'spin-slow': { to: { transform: 'rotate(360deg)' } },
+        'gradient-x': { '0%, 100%': { backgroundPosition: '0% 50%' }, '50%': { backgroundPosition: '100% 50%' } },
+        glow: {
+          '0%, 100%': { boxShadow: '0 0 0 0 rgb(53 106 230 / .35)' },
+          '50%': { boxShadow: '0 0 0 10px rgb(53 106 230 / 0)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up .35s cubic-bezier(.2,.8,.2,1) both',
@@ -130,6 +153,13 @@ export default {
         'slide-in': 'slide-in .3s cubic-bezier(.2,.8,.2,1) both',
         'pulse-ring': 'pulse-ring 1.8s cubic-bezier(.2,.6,.4,1) infinite',
         shimmer: 'shimmer 1.6s infinite',
+        'page-in': 'page-in .5s cubic-bezier(.2,.8,.2,1) both',
+        'pop-in': 'pop-in .45s cubic-bezier(.2,.8,.2,1) both',
+        float: 'float 6s ease-in-out infinite',
+        'float-slow': 'float-slow 11s ease-in-out infinite',
+        'spin-slow': 'spin-slow 20s linear infinite',
+        'gradient-x': 'gradient-x 6s ease infinite',
+        glow: 'glow 2.4s ease-in-out infinite',
       },
     },
   },

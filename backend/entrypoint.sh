@@ -1,20 +1,11 @@
 #!/bin/sh
 set -e
 
-echo "Waiting for database..."
-python - <<'PY'
-import os, time
-import MySQLdb
-for i in range(30):
-    try:
-        MySQLdb.connect(host=os.environ.get('MYSQL_HOST', 'db'), user=os.environ.get('MYSQL_USER', 'edusphere'),
-                        passwd=os.environ.get('MYSQL_PASSWORD', ''), db=os.environ.get('MYSQL_DATABASE', 'edusphere'))
-        break
-    except Exception:
-        time.sleep(2)
-else:
-    raise SystemExit('Database not reachable')
-PY
+# SQLite3 is the only data store. Make sure the folder that holds the database
+# file exists (SQLITE_PATH defaults to /app/db.sqlite3 inside the container).
+if [ -n "${SQLITE_PATH:-}" ]; then
+  mkdir -p "$(dirname "$SQLITE_PATH")"
+fi
 
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput

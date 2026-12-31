@@ -1,7 +1,7 @@
 /**
- * API client for the Vasdol EduSphere backend (Django + MySQL).
+ * API client for the Vasdol EduSphere backend (Django + SQLite).
  *
- * All application data is read from and written to MySQL through these calls.
+ * All application data is read from and written to SQLite through these calls.
  * Only the short-lived login tokens are kept in localStorage.
  */
 

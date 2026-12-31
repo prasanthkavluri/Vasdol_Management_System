@@ -1,7 +1,7 @@
-"""MySQL-backed data layer for the Vasdol EduSphere web app.
+"""SQLite-backed data layer for the Vasdol EduSphere web app.
 
 The React app talks in camelCase records with string ids. This module maps those
-records to the relational MySQL tables and back, validates incoming data, and
+records to the relational SQLite tables and back, validates incoming data, and
 filters every row by school (tenant) and role.
 """
 from __future__ import annotations

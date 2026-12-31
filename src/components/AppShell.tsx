@@ -409,7 +409,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-[80] lg:hidden">
           <div className="absolute inset-0 animate-fade-in bg-navy-950/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-[286px] animate-fade-in shadow-pop">
+          <aside className="page-enter absolute inset-y-0 left-0 w-[286px] shadow-pop">
             <SidebarContent collapsed={false} onToggleCollapse={toggleCollapsed} onNavigate={() => setMobileOpen(false)} mobile />
           </aside>
         </div>
@@ -629,7 +629,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className={cn('mx-auto w-full max-w-[1500px] animate-fade-up px-4 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10', mobileItems.length > 1 ? 'pb-28' : 'pb-10')}>
+        <main key={location.pathname} className={cn('page-enter mx-auto w-full max-w-[1500px] px-4 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10', mobileItems.length > 1 ? 'pb-28' : 'pb-10')}>
           {children}
         </main>
       </div>

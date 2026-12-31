@@ -79,7 +79,7 @@ interface ESSState {
   retryNotification: (id: string) => void;
   sendNotification: (n: Partial<AppNotification> & { title: string; message: string; recipientRole: Role | 'all'; tenantId: string }) => void;
 
-  /** Loads all data for the signed-in user from the MySQL backend. Returns the signed-in user record. */
+  /** Loads all data for the signed-in user from the SQLite backend. Returns the signed-in user record. */
   hydrate: () => Promise<User | null>;
   /** Clears in-memory data (used on sign out). */
   resetLocal: () => void;
@@ -295,7 +295,7 @@ function absenceAlerts(state: CoreState, trip: Trip, att: TransportAttendance, s
   return out;
 }
 
-/** Shape of the data bundle returned by GET /api/app/bootstrap/ (Django + MySQL). */
+/** Shape of the data bundle returned by GET /api/app/bootstrap/ (Django + SQLite). */
 interface BootstrapPayload {
   schools: School[]; users: User[]; students: Student[]; teachers: Teacher[]; departments: typeof DEPARTMENTS;
   buses: Bus[]; routes: typeof ROUTES; trips: Trip[]; attendance: TransportAttendance[]; scans: ScanRecord[];
@@ -306,7 +306,7 @@ interface BootstrapPayload {
 
 const USER_SYNC_KEYS = ['name', 'email', 'title', 'phone', 'avatar', 'department', 'assignedClasses', 'childIds', 'studentId', 'busId'] as const;
 
-/** Saves new and changed user accounts (and parent-child, student and bus links) to MySQL. */
+/** Saves new and changed user accounts (and parent-child, student and bus links) to SQLite. */
 function syncUsers(prevUsers: User[], nextUsers: User[]) {
   const before = new Map(prevUsers.map((u) => [u.id, u]));
   for (const user of nextUsers) {
@@ -329,7 +329,7 @@ function persistNotifications(list: AppNotification[]) {
   for (const n of list) syncWrite('POST', '/app/notifications/', n);
 }
 
-/** Saves the transport simulation state (trips, boarding rows, scans) of the current school to MySQL. */
+/** Saves the transport simulation state (trips, boarding rows, scans) of the current school to SQLite. */
 function persistTransport() {
   const s = useERP.getState();
   const { tenantId } = actorContext();
@@ -1280,7 +1280,7 @@ export const useERP = create<ESSState>()((set, get) => ({
             auditLogsPlatform: [auditRow, ...(st.generic.auditLogsPlatform ?? [])],
           },
         }));
-        // Save the new school (and its admin login), starter transport and class sections to MySQL.
+        // Save the new school (and its admin login), starter transport and class sections to SQLite.
         syncWrite('POST', '/app/schools/', school);
         syncWrite('POST', '/app/buses/', defaultBus);
         syncWrite('POST', '/app/routes/', defaultRoute);
@@ -1289,7 +1289,7 @@ export const useERP = create<ESSState>()((set, get) => ({
         return school;
       },
 
-      // Reloads the workspace from MySQL. It never deletes database records.
+      // Reloads the workspace from SQLite. It never deletes database records.
       resetDemo: () => {
         set({ ...baseState() });
         void get().hydrate();

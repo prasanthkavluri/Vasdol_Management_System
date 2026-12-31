@@ -120,6 +120,167 @@ h1, h2, h3, h4, .font-display {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+/* ------------------------------ 3D & motion ------------------------------ */
+.perspective-1200 { perspective: 1200px; }
+.preserve-3d { transform-style: preserve-3d; }
+
+/* Pointer-tilted card (driven by useTilt -> --tilt-x / --tilt-y). */
+.tilt-card {
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  position: relative;
+  transform: perspective(1000px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transform-style: preserve-3d;
+  transition: transform .18s ease-out, box-shadow .3s ease, border-color .3s ease;
+  will-change: transform;
+}
+.tilt-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 50%), rgb(255 255 255 / 0.3), transparent 58%);
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+.tilt-card:hover::after { opacity: 1; }
+.dark .tilt-card::after { background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 50%), rgb(145 180 255 / 0.18), transparent 58%); }
+.tilt-card:hover { box-shadow: 0 26px 54px -24px rgb(20 43 74 / 0.42); }
+.tilt-pop { transform: translateZ(28px); }
+
+/* Animated gradient text. */
+.text-gradient {
+  background-image: linear-gradient(100deg, #356ae6, #16a6a1, #e9a23b, #356ae6);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gradient-x 7s ease infinite;
+}
+
+/* Glowing, floating background orbs. */
+.orb {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(42px);
+  will-change: transform;
+}
+
+/* Rotating 3D cube (6 faces) for hero panels. */
+.scene-3d { perspective: 800px; }
+.cube-3d {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  transform-style: preserve-3d;
+  animation: cube-spin 18s linear infinite;
+}
+.cube-3d > span {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(145 180 255 / 0.5);
+  background: linear-gradient(135deg, rgb(53 106 230 / 0.35), rgb(34 181 177 / 0.15));
+  box-shadow: inset 0 0 24px rgb(145 180 255 / 0.18);
+}
+.cube-3d > span:nth-child(1) { transform: translateZ(38px); }
+.cube-3d > span:nth-child(2) { transform: rotateY(90deg) translateZ(38px); }
+.cube-3d > span:nth-child(3) { transform: rotateY(180deg) translateZ(38px); }
+.cube-3d > span:nth-child(4) { transform: rotateY(-90deg) translateZ(38px); }
+.cube-3d > span:nth-child(5) { transform: rotateX(90deg) translateZ(38px); }
+.cube-3d > span:nth-child(6) { transform: rotateX(-90deg) translateZ(38px); }
+
+/* 3D orbit rings for the login panel. */
+.orbit-3d {
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border-radius: 9999px;
+  border: 1px dashed rgb(145 180 255 / 0.35);
+  transform-style: preserve-3d;
+  animation: orbit-spin 22s linear infinite;
+  pointer-events: none;
+}
+.orbit-3d::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 9999px;
+  background: #55cdc9;
+  box-shadow: 0 0 18px 4px rgb(85 205 201 / 0.65);
+}
+
+/* Light sweep on primary buttons. */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.btn-shine::before {
+  content: '';
+  position: absolute;
+  inset: -20% auto -20% -60%;
+  width: 45%;
+  transform: skewX(-22deg) translateX(-120%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.38), transparent);
+  transition: transform .65s ease;
+  z-index: -1;
+}
+.btn-shine:hover::before { transform: skewX(-22deg) translateX(420%); }
+
+/* Entrance helpers. */
+.page-enter { animation: page-in .5s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 50% 0%; }
+.stagger-in > * { animation: fade-up .45s cubic-bezier(.2, .8, .2, 1) both; }
+.stagger-in > *:nth-child(1) { animation-delay: .02s; }
+.stagger-in > *:nth-child(2) { animation-delay: .06s; }
+.stagger-in > *:nth-child(3) { animation-delay: .1s; }
+.stagger-in > *:nth-child(4) { animation-delay: .14s; }
+.stagger-in > *:nth-child(5) { animation-delay: .18s; }
+.stagger-in > *:nth-child(6) { animation-delay: .22s; }
+.stagger-in > *:nth-child(7) { animation-delay: .26s; }
+.stagger-in > *:nth-child(8) { animation-delay: .3s; }
+.stagger-in > *:nth-child(9) { animation-delay: .34s; }
+.stagger-in > *:nth-child(10) { animation-delay: .38s; }
+.stagger-in > *:nth-child(n + 11) { animation-delay: .42s; }
+
+/* 3D hover lift for generic cards & buttons. */
+.card-3d {
+  transition: transform .28s cubic-bezier(.2, .8, .2, 1), box-shadow .28s ease, border-color .28s ease;
+  transform-style: preserve-3d;
+}
+.card-3d:hover {
+  transform: perspective(1000px) translateY(-4px) rotateX(1.6deg) scale(1.008);
+  box-shadow: 0 22px 46px -22px rgb(20 43 74 / 0.38);
+}
+.nav-item { transition: color .2s ease, background-color .2s ease, transform .2s ease; }
+.nav-item:hover { transform: translateX(3px); }
+.nav-item:active { transform: translateX(1px) scale(.985); }
+
+@keyframes cube-spin {
+  0% { transform: rotateX(-20deg) rotateY(0deg); }
+  100% { transform: rotateX(-20deg) rotateY(360deg); }
+}
+@keyframes orbit-spin {
+  0% { transform: rotateX(68deg) rotateZ(0deg); }
+  100% { transform: rotateX(68deg) rotateZ(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .tilt-card { transform: none; }
+}
+
 @media print {
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }

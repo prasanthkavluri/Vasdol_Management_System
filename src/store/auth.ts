@@ -12,7 +12,7 @@ export interface LoginResult {
 
 interface AuthState {
   user: User | null;
-  /** True after the school data was loaded from the MySQL backend for this session. */
+  /** True after the school data was loaded from the SQLite backend for this session. */
   hydrated: boolean;
   login: (email: string, password: string) => Promise<LoginResult>;
   hydrate: () => Promise<boolean>;
@@ -68,7 +68,7 @@ export const useAuth = create<AuthState>()(
         const current = get().user;
         if (!current) return;
         set({ user: { ...current, ...patch } });
-        // Keep the stored account, student photo and teacher photo in sync (saved to MySQL).
+        // Keep the stored account, student photo and teacher photo in sync (saved to SQLite).
         useERP.getState().updateUserProfile(current.id, patch);
       },
       logout: () => {
@@ -84,7 +84,7 @@ export const useAuth = create<AuthState>()(
   ),
 );
 
-// A failed background save shows a toast and reloads the records from MySQL, so the
+// A failed background save shows a toast and reloads the records from SQLite, so the
 // screen never keeps a change that the database did not accept.
 setApiErrorHandler((message) => {
   useERP.getState().toast('Change not saved', 'error', message);

@@ -1,4 +1,4 @@
-"""End-to-end API smoke test against a running Django server and MySQL.
+"""End-to-end API smoke test against a running Django server and SQLite.
 
 Usage:
     python scripts/api_smoke.py [base_url]
@@ -69,7 +69,7 @@ def main():
     status, school = call('POST', '/app/schools/', school_body, token=TOKENS['super'])
     if status == 409:
         status, school = call('GET', '/app/schools/vps2026/', token=TOKENS['super'])
-    check('school provisioned in MySQL', status in (200, 201) and school['id'] == 'vps2026', str(school))
+    check('school provisioned in SQLite', status in (200, 201) and school['id'] == 'vps2026', str(school))
 
     # 3. School Admin sign in (password was hashed by Django)
     TOKENS['admin'] = login('admin@vasdolpublic.edu.in', 'Admin@2026')
@@ -85,7 +85,7 @@ def main():
     status, created = call('POST', '/app/records/timetable/', {'day': 'Monday', 'time': '09:00 - 09:50', 'subject': 'Mathematics', 'className': 'Class 5-A', 'room': 'R-12', 'teacher': 'Priya Verma'}, token=TOKENS['admin'])
     check('timetable entry created', status in (200, 201), str(created))
 
-    # 5. Create a student, then verify it is in MySQL through the API and by re-reading bootstrap
+    # 5. Create a student, then verify it is in SQLite through the API and by re-reading bootstrap
     student_body = {
         'id': 'STU9001', 'name': 'Aarav Sharma', 'className': 'Class 5-A', 'department': 'Primary', 'rollNo': '26PR1A01',
         'admissionNo': 'VPS/2026/PR/0001', 'email': 'student@vasdolpublic.edu.in', 'phone': '+91 90000 00001',
@@ -96,7 +96,7 @@ def main():
     created_student = status == 201
     if status == 409:
         status, student = call('GET', '/app/students/STU9001/', token=TOKENS['admin'])
-    check('student stored in MySQL', student and student['id'] == 'STU9001' and student['name'] == 'Aarav Sharma', str(student))
+    check('student stored in SQLite', student and student['id'] == 'STU9001' and student['name'] == 'Aarav Sharma', str(student))
 
     # Student login + parent login linked to the student
     status, user = call('POST', '/app/users/', {'id': 'usr-student-9001', 'role': 'student', 'name': 'Aarav Sharma', 'email': 'student@vasdolpublic.edu.in', 'password': 'Student@2026', 'tenantId': 'vps2026', 'title': 'Primary · Class 5-A', 'studentId': 'STU9001', 'phone': '+91 90000 00001'}, token=TOKENS['admin'])
@@ -106,20 +106,20 @@ def main():
 
     # Teacher
     status, teacher = call('POST', '/app/teachers/', {'id': 'TCH001', 'name': 'Priya Verma', 'employeeId': 'VPS/FAC/001', 'department': 'Primary', 'designation': 'Senior Teacher', 'email': 'teacher@vasdolpublic.edu.in', 'phone': '+91 90000 00003', 'subjects': ['Mathematics', 'EVS'], 'classes': ['Class 5-A'], 'experience': 6, 'workloadHours': 18, 'status': 'Active'}, token=TOKENS['admin'])
-    check('teacher stored in MySQL', status in (200, 201) and teacher['employeeId'] == 'VPS/FAC/001', str(teacher))
+    check('teacher stored in SQLite', status in (200, 201) and teacher['employeeId'] == 'VPS/FAC/001', str(teacher))
     status, tuser = call('POST', '/app/users/', {'id': 'usr-teacher-9001', 'role': 'teacher', 'name': 'Priya Verma', 'email': 'teacher@vasdolpublic.edu.in', 'password': 'Teacher@2026', 'tenantId': 'vps2026', 'title': 'Senior Teacher · Primary', 'department': 'Primary', 'assignedClasses': ['Class 5-A']}, token=TOKENS['admin'])
     check('teacher login created', status in (200, 201) and tuser.get('assignedClasses') == ['Class 5-A'], str(tuser))
 
     # Bus, route and driver
     status, bus = call('POST', '/app/buses/', {'id': 'BUS-04', 'regNo': 'TS09UA 1234', 'model': 'Tata Starbus 40', 'capacity': 48, 'odometer': 148230, 'fuelLevel': 72, 'gpsEnabled': True}, token=TOKENS['admin'])
-    check('bus stored in MySQL', status in (200, 201) and bus['id'] == 'BUS-04', str(bus))
+    check('bus stored in SQLite', status in (200, 201) and bus['id'] == 'BUS-04', str(bus))
     status, route = call('POST', '/app/routes/', {'id': 'R4', 'name': 'Hanamkonda - Kazipet - School Campus', 'shortName': 'Route 4', 'busId': 'BUS-04', 'distanceKm': 18.5, 'path': [[8, 28], [84, 22]], 'stops': [{'id': 's1', 'name': 'Hanamkonda Clock Tower', 'time': '08:15', 'windowClose': '08:20', 'kind': 'pickup', 'x': 12, 'y': 26}, {'id': 's2', 'name': 'School Campus Gate', 'time': '09:05', 'windowClose': '09:15', 'kind': 'drop', 'x': 84, 'y': 22}]}, token=TOKENS['admin'])
-    check('route and stops stored in MySQL', status in (200, 201) and len(route['stops']) == 2, str(route))
+    check('route and stops stored in SQLite', status in (200, 201) and len(route['stops']) == 2, str(route))
     status, student = call('PATCH', '/app/students/STU9001/', {'busId': 'BUS-04', 'routeId': 'R4', 'stopIndex': 0}, token=TOKENS['admin'])
     check('student transport assignment saved', status == 200 and student.get('busId') == 'BUS-04', str(student))
     status, duser = call('POST', '/app/users/', {'id': 'usr-driver-9001', 'role': 'driver', 'name': 'Ravi Kumar', 'email': 'driver@vasdolpublic.edu.in', 'password': 'Driver@2026', 'tenantId': 'vps2026', 'title': 'Driver · BUS-04', 'phone': '+91 90000 00004', 'busId': 'BUS-04'}, token=TOKENS['admin'])
     status, driver = call('POST', '/app/drivers/', {'id': 'drv-9001', 'name': 'Ravi Kumar', 'phone': '+91 90000 00004', 'licenceNo': 'TS-0920150001234', 'licenceExpiry': '2029-12-31', 'experience': '8 years', 'bus': 'BUS-04', 'route': 'Route 4', 'status': 'Active', 'email': 'driver@vasdolpublic.edu.in', 'userId': 'usr-driver-9001'}, token=TOKENS['admin'])
-    check('driver stored in MySQL', status in (200, 201) and driver['bus'] == 'BUS-04', str(driver))
+    check('driver stored in SQLite', status in (200, 201) and driver['bus'] == 'BUS-04', str(driver))
 
     # Attendance, exam, marks, assignment, announcement, leave
     status, att = call('POST', '/app/records/attendanceSessions/', {'id': 'att-9001', 'className': 'Class 5-A', 'date': '2026-12-28', 'period': '09:00 - 09:50', 'subject': 'Mathematics', 'teacher': 'Priya Verma', 'present': 27, 'absent': 1, 'percentage': 96.4, 'status': 'Submitted'}, token=TOKENS['admin'])

@@ -587,7 +587,7 @@ def transport_summary(request):
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def health_check(request):
-    """Safe production health-check verifying API, MySQL connection, and auth status."""
+    """Safe production health-check verifying API, SQLite connection, and auth status."""
     from django.db import connection
     db_ok = False
     try:

@@ -2,7 +2,7 @@
 
 Every endpoint checks the signed-in user's role, limits data to the user's school
 (tenant), validates the body and returns clear error messages. All data is read
-from and written to MySQL.
+from and written to SQLite.
 """
 import logging
 import re

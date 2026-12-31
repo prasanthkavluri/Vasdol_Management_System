@@ -47,6 +47,12 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class LoginSerializer(TokenObtainPairSerializer):
+    def validate(self, attrs):
+        # Emails are stored in lower case, so a mixed-case sign-in still matches.
+        if isinstance(attrs.get('email'), str):
+            attrs['email'] = attrs['email'].strip().lower()
+        return super().validate(attrs)
+
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)

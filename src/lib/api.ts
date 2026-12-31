@@ -5,7 +5,11 @@
  * Only the short-lived login tokens are kept in localStorage.
  */
 
-const BASE = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_API_BASE_URL ?? '/api').replace(/\/$/, '');
+const ENV = (import.meta as unknown as { env?: Record<string, string | boolean | undefined> }).env ?? {};
+// Production builds call the Render backend unless VITE_API_BASE_URL is set at build time.
+const PROD_API_BASE_URL = 'https://vasdol-management-system.onrender.com/api';
+const configuredBase = typeof ENV.VITE_API_BASE_URL === 'string' ? ENV.VITE_API_BASE_URL.trim() : '';
+const BASE = (configuredBase || (ENV.PROD ? PROD_API_BASE_URL : '/api')).replace(/\/$/, '');
 const TOKEN_KEY = 'edusphere-token';
 
 export interface StoredTokens {
@@ -119,7 +123,10 @@ export async function apiRequest<T = unknown>(
   }
   if (!res.ok) {
     const data = payload as { detail?: string } | null;
-    const fallback = res.status === 401 ? 'Incorrect email or password.' : `Request failed (${res.status}).`;
+    const fallback = res.status === 401 ? 'Incorrect email or password.'
+      : res.status === 429 ? 'Too many attempts. Wait a minute and try again.'
+      : res.status >= 500 ? 'The server had a problem. Try again in a moment.'
+      : `Request failed (${res.status}).`;
     const message = data?.detail || fallback;
     console.error(`[API] ${method} ${path} failed (${res.status}): ${message}`);
     throw new ApiError(message, res.status);

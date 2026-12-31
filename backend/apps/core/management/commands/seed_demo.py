@@ -1,29 +1,38 @@
-"""Seed only a superadmin user.
+"""Delete all school data and create one Super Admin. DEVELOPMENT ONLY.
 
 Usage:
-    python manage.py seed_demo
+    SEED_SUPERADMIN_PASSWORD=<secret> python manage.py seed_demo --force
 
-Deletes all existing demo data and users, and creates only one superadmin
-with email superradmin@gmail.com and password superadmin@2003.
-Safe to re-run.
+This command deletes every user, school and record. It refuses to run when
+DEBUG is off and it needs --force. The Super Admin email and password come
+from SEED_SUPERADMIN_EMAIL / SEED_SUPERADMIN_PASSWORD or an interactive
+prompt; there is no default password.
 """
-from django.core.management.base import BaseCommand
+from django.conf import settings
+from django.core.management import call_command
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 
 class Command(BaseCommand):
-    help = 'Reset database and create only a superadmin user.'
+    help = 'DANGER: delete every record and create one Super Admin (development only).'
+
+    def add_arguments(self, parser):
+        parser.add_argument('--force', action='store_true', help='Confirm that all existing data is deleted.')
 
     @transaction.atomic
     def handle(self, *args, **options):
-        # Delete all existing demo data and users in reverse dependency order
+        if not settings.DEBUG:
+            raise CommandError('seed_demo deletes all data. It is disabled when DJANGO_DEBUG is off.')
+        if not options['force']:
+            raise CommandError('seed_demo deletes all users and school records. Pass --force to continue.')
+
         from apps.core.models import (
-            AuditLog, Bus, College, Department, ParentLink,
-            ScanRecord, Student, Teacher, TransportAttendance,
-            Trip, Route, RouteStop, FeeTransaction, Notification,
-            User, Role,
+            AuditLog, Bus, College, Department, FeeTransaction, GenericRecord, Notification,
+            ParentLink, Route, RouteStop, ScanRecord, Student, Teacher, TransportAttendance, Trip, User,
         )
 
+        GenericRecord.objects.all().delete()
         AuditLog.objects.all().delete()
         Notification.objects.all().delete()
         FeeTransaction.objects.all().delete()
@@ -40,15 +49,4 @@ class Command(BaseCommand):
         College.objects.all().delete()
         Department.objects.all().delete()
 
-        # Create only the single superadmin
-        superadmin = User.objects.create_superuser(
-            email='superradmin@gmail.com',
-            password='superadmin@2003',
-            name='Super Admin',
-            role=Role.SUPERADMIN,
-            title='Platform Owner',
-        )
-
-        self.stdout.write(self.style.SUCCESS(
-            f'Superadmin created: {superadmin.email}'
-        ))
+        call_command('seed_database')

@@ -1,4 +1,11 @@
+import os
 from datetime import time
+from io import StringIO
+from unittest import mock
+
+import edusphere.settings as django_settings
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -113,3 +120,76 @@ class EduSphereBackendTests(TestCase):
             'assigned_classes': ['Class 5-A'],
         }, format='json')
         self.assertEqual(res.status_code, 201, f'College admin user creation endpoint status={res.status_code}: {res.content}')
+
+
+class SuperAdminCommandTests(TestCase):
+    EMAIL = 'owner@example.test'
+    PASSWORD = 'OwnerPass@2026'
+
+    def _seed(self, **env):
+        values = {'SEED_SUPERADMIN_EMAIL': self.EMAIL, 'SEED_SUPERADMIN_PASSWORD': self.PASSWORD}
+        values.update(env)
+        out, err = StringIO(), StringIO()
+        with mock.patch.dict(os.environ, values):
+            call_command('seed_database', stdout=out, stderr=err)
+        return out.getvalue() + err.getvalue()
+
+    def test_creates_superadmin_with_hashed_password(self):
+        self._seed()
+        user = User.objects.get(email=self.EMAIL)
+        self.assertEqual(user.role, Role.SUPERADMIN)
+        self.assertTrue(user.is_staff and user.is_superuser and user.is_active)
+        self.assertNotEqual(user.password, self.PASSWORD)
+        self.assertTrue(user.check_password(self.PASSWORD))
+
+    def test_second_run_keeps_account_and_does_not_reset_password(self):
+        self._seed()
+        self._seed(SEED_SUPERADMIN_PASSWORD='OtherPass@2026')
+        self.assertEqual(User.objects.filter(role=Role.SUPERADMIN).count(), 1)
+        user = User.objects.get(email=self.EMAIL)
+        self.assertTrue(user.check_password(self.PASSWORD))
+        self.assertFalse(user.check_password('OtherPass@2026'))
+
+    def test_missing_password_needs_if_configured(self):
+        env = {'SEED_SUPERADMIN_EMAIL': self.EMAIL, 'SEED_SUPERADMIN_PASSWORD': ''}
+        with mock.patch.dict(os.environ, env):
+            with self.assertRaises(CommandError):
+                call_command('seed_database', stdout=StringIO(), stderr=StringIO())
+            call_command('seed_database', if_configured=True, stdout=StringIO(), stderr=StringIO())
+        self.assertFalse(User.objects.filter(role=Role.SUPERADMIN).exists())
+
+    def test_existing_normal_account_is_not_promoted(self):
+        User.objects.create_user(email=self.EMAIL, password='StudentPass@2026', name='Owner', role=Role.STUDENT)
+        with mock.patch.dict(os.environ, {'SEED_SUPERADMIN_EMAIL': self.EMAIL, 'SEED_SUPERADMIN_PASSWORD': self.PASSWORD}):
+            with self.assertRaises(CommandError):
+                call_command('seed_database', stdout=StringIO(), stderr=StringIO())
+        user = User.objects.get(email=self.EMAIL)
+        self.assertEqual(user.role, Role.STUDENT)
+        self.assertTrue(user.check_password('StudentPass@2026'))
+        self.assertFalse(User.objects.filter(role=Role.SUPERADMIN).exists())
+
+    def test_mixed_case_email_login_returns_jwt(self):
+        self._seed()
+        res = APIClient().post('/api/auth/login/', {'email': 'Owner@Example.Test', 'password': self.PASSWORD}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertIn('access', res.data)
+        self.assertIn('refresh', res.data)
+
+
+class DatabaseConfigTests(TestCase):
+    def test_postgres_url_is_used_when_database_url_is_set(self):
+        env = {'DATABASE_URL': 'postgres://dbuser:dbpass@db.example.com:5432/vasdol'}
+        with mock.patch.dict(os.environ, env):
+            cfg = django_settings.database_config()
+        self.assertEqual(cfg['ENGINE'], 'django.db.backends.postgresql')
+        self.assertEqual(cfg['NAME'], 'vasdol')
+        self.assertEqual(cfg['USER'], 'dbuser')
+        self.assertEqual(cfg['PASSWORD'], 'dbpass')
+        self.assertEqual(cfg['HOST'], 'db.example.com')
+        self.assertEqual(cfg['PORT'], '5432')
+        self.assertEqual(cfg['OPTIONS'].get('sslmode'), 'require')
+
+    def test_sqlite_is_used_without_database_url(self):
+        with mock.patch.dict(os.environ, {'DATABASE_URL': ''}):
+            cfg = django_settings.database_config()
+        self.assertEqual(cfg['ENGINE'], 'django.db.backends.sqlite3')

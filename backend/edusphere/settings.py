@@ -4,8 +4,10 @@ All secrets and integration keys come from environment variables. All school
 data is stored in one SQLite3 database file (db.sqlite3) through the Django ORM.
 """
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
 
 from dotenv import load_dotenv
 
@@ -27,6 +29,10 @@ def env_int(name: str, default: int) -> int:
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-only-insecure-key-change-me')
 DEBUG = env_bool('DJANGO_DEBUG', True)
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()]
+# Render sets this to the service hostname; allow it without extra configuration.
+_render_host = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if _render_host and _render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_host)
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -75,19 +81,49 @@ TEMPLATES = [
 WSGI_APPLICATION = 'edusphere.wsgi.application'
 ASGI_APPLICATION = 'edusphere.asgi.application'
 
-# ---- Database: SQLite3 is the only data store ------------------------------
-# Every row is saved in this single file through the Django ORM. Set SQLITE_PATH
-# to move the file (for example to a mounted volume in Docker).
-SQLITE_PATH = os.environ.get('SQLITE_PATH', str(BASE_DIR / 'db.sqlite3'))
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': SQLITE_PATH,
-        'OPTIONS': {
-            'timeout': 20,
-        },
+# ---- Database --------------------------------------------------------------
+# Production uses PostgreSQL when DATABASE_URL is set (for example on Render,
+# where the filesystem is temporary and a SQLite file loses data on each deploy).
+# Local work without DATABASE_URL uses the SQLite3 file at SQLITE_PATH
+# (default backend/db.sqlite3). No credentials are stored in this file.
+def database_config():
+    url = os.environ.get('DATABASE_URL', '').strip()
+    if not url:
+        return {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.environ.get('SQLITE_PATH', str(BASE_DIR / 'db.sqlite3')),
+            'OPTIONS': {
+                'timeout': 20,
+            },
+        }
+    parsed = urlparse(url)
+    scheme = parsed.scheme.split('+')[0].lower()
+    if scheme not in ('postgres', 'postgresql'):
+        raise ValueError('DATABASE_URL must be a PostgreSQL URL such as postgres://user:pass@host:5432/dbname')
+    host = parsed.hostname or ''
+    query = parse_qs(parsed.query)
+    default_ssl = 'disable' if host in ('localhost', '127.0.0.1', '') else 'require'
+    sslmode = (query.get('sslmode') or [os.environ.get('DB_SSLMODE') or default_ssl])[0]
+    return {
+        'ENGINE': 'django.db.backends.postgresql',
+        'NAME': unquote(parsed.path.lstrip('/')),
+        'USER': unquote(parsed.username or ''),
+        'PASSWORD': unquote(parsed.password or ''),
+        'HOST': host,
+        'PORT': str(parsed.port or ''),
+        'CONN_MAX_AGE': env_int('DB_CONN_MAX_AGE', 600),
+        'CONN_HEALTH_CHECKS': True,
+        'OPTIONS': {'sslmode': sslmode} if sslmode else {},
     }
-}
+
+
+DATABASES = {'default': database_config()}
+SQLITE_PATH = DATABASES['default']['NAME'] if DATABASES['default']['ENGINE'].endswith('sqlite3') else None
+
+if os.environ.get('RENDER') and not os.environ.get('DATABASE_URL'):
+    print('WARNING: Render has a temporary filesystem and DATABASE_URL is not set. '
+          'The SQLite file will be lost on the next deploy or restart. '
+          'Set DATABASE_URL to a PostgreSQL URL to keep the data.', file=sys.stderr)
 
 AUTH_USER_MODEL = 'core.User'
 AUTH_PASSWORD_VALIDATORS = [

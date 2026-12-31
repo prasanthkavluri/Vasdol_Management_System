@@ -33,7 +33,9 @@ export const useAuth = create<AuthState>()(
           await apiLogin(normalised, password);
         } catch (err) {
           const message = err instanceof ApiError
-            ? (err.status === 401 ? 'Incorrect email or password.' : err.message)
+            ? (err.status === 401 ? 'Incorrect email or password.'
+              : err.status === 429 ? 'Too many sign-in attempts. Wait a minute and try again.'
+              : err.message)
             : 'Unable to sign in. Try again.';
           return { ok: false, error: message };
         }
